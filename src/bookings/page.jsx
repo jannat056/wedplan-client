@@ -1,335 +1,132 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { apiRequest } from "@/lib/api";
 import { ALL_VENUES } from "@/data/venues";
 
-const styles = {
-  page: {
-    minHeight: "100vh",
-    backgroundColor: "#fffdfb",
-    color: "#241b22",
-    fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
-    padding: "32px 20px 64px",
-  },
-  container: {
-    maxWidth: "1040px",
-    margin: "0 auto",
-    display: "flex",
-    flexDirection: "column",
-    gap: "20px",
-  },
-  card: {
-    backgroundColor: "#ffffff",
-    borderRadius: "16px",
-    padding: "20px 24px",
-    border: "1px solid #eed8e0",
-    boxShadow: "0 8px 22px rgba(60, 21, 43, 0.05)",
-  },
-  input: {
-    width: "100%",
-    boxSizing: "border-box",
-    padding: "10px 13px",
-    borderRadius: "10px",
-    border: "1px solid #dfcbd3",
-    fontSize: "14px",
-    marginTop: "6px",
-  },
-  btn: {
-    marginTop: "14px",
-    backgroundColor: "#e64980",
-    color: "#ffffff",
-    border: "none",
-    borderRadius: "10px",
-    padding: "11px 20px",
-    fontWeight: 700,
-    fontSize: "14px",
-    cursor: "pointer",
-  },
-};
+const PAYMENT_METHODS = ["bKash", "Nagad", "Rocket", "Card", "Bank"];
 
 export default function BookingsAndPaymentsPage() {
-  const [token, setToken] = useState("");
-  const [selectedVenueId, setSelectedVenueId] = useState(ALL_VENUES[0]?.id || "");
+  const [venueId, setVenueId] = useState(ALL_VENUES[0]?.id || "");
   const [eventDate, setEventDate] = useState("");
-  const [eventLocation, setEventLocation] = useState("");
-  const [messageText, setMessageText] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("bKash");
+  const [accountOrTrx, setAccountOrTrx] = useState("");
   const [bookings, setBookings] = useState([]);
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState("");
-  const [notice, setNotice] = useState("");
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
 
-  const loadLocalBookings = useCallback(() => {
+  const selectedVenue = ALL_VENUES.find((v) => v.id === venueId) || ALL_VENUES[0];
+
+  useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem("wedplan_bookings") || "[]");
       if (Array.isArray(saved)) setBookings(saved);
     } catch {
       setBookings([]);
     }
-  }, []);
-
-  useEffect(() => {
-    const savedToken =
-      localStorage.getItem("wedplan_token") || localStorage.getItem("token") || "";
-    if (savedToken) setToken(savedToken);
-
-    loadLocalBookings();
 
     const params = new URLSearchParams(window.location.search);
-    const venueParam = params.get("venue");
-    const districtParam = params.get("district");
-    if (districtParam) setEventLocation(districtParam);
-    if (venueParam) {
-      const found = ALL_VENUES.find(
-        (v) => v.name.toLowerCase() === venueParam.toLowerCase()
+    const vParam = params.get("venue");
+    if (vParam) {
+      const matched = ALL_VENUES.find(
+        (v) => v.name.toLowerCase() === vParam.toLowerCase()
       );
-      if (found) setSelectedVenueId(found.id);
+      if (matched) setVenueId(matched.id);
     }
-  }, [loadLocalBookings]);
+  }, []);
 
-  const handleSubmit = async (e) => {
+  const handleConfirm = (e) => {
     e.preventDefault();
-    setFeedback("");
-    setNotice("");
+    setErr("");
+    setMsg("");
 
     if (!eventDate) {
-      setNotice("Please select an event date first.");
+      setErr("Please select an event date to book the venue.");
       return;
     }
 
-    const venue = ALL_VENUES.find((v) => v.id === selectedVenueId) || ALL_VENUES[0];
-    setSubmitting(true);
+    const entry = {
+      id: `WP-${Date.now().toString().slice(-6)}`,
+      venueName: selectedVenue?.name || "Venue",
+      district: selectedVenue?.district || "Bangladesh",
+      amount: selectedVenue?.price || 150000,
+      eventDate,
+      paymentMethod,
+      reference: accountOrTrx.trim() || "ADVANCE-HOLD",
+      status: "Booked & Payment Initiated",
+    };
 
-    try {
-      if (token.trim()) {
-        localStorage.setItem("wedplan_token", token.trim());
-        await apiRequest("/api/bookings", {
-          method: "POST",
-          token: token.trim(),
-          body: {
-            venueName: venue?.name,
-            district: venue?.district,
-            eventDate,
-            eventLocation: eventLocation.trim() || venue?.location,
-            message: messageText.trim(),
-          },
-        });
-      }
-
-      const newEntry = {
-        id: `bk-${Date.now()}`,
-        venueName: venue?.name || "Wedding Venue",
-        district: venue?.district || "Bangladesh",
-        price: venue?.price || 150000,
-        eventDate,
-        eventLocation: eventLocation.trim() || venue?.location || "Bangladesh",
-        message: messageText.trim(),
-        status: "Pending",
-      };
-
-      const updated = [newEntry, ...bookings];
-      setBookings(updated);
-      localStorage.setItem("wedplan_bookings", JSON.stringify(updated));
-      setFeedback(
-        `Booking request saved for ${newEntry.venueName} (${newEntry.district}).`
-      );
-      setMessageText("");
-    } catch (err) {
-      setNotice(
-        `Backend sync skipped (${err.message}). Saved locally so you can test the UI.`
-      );
-      const newEntry = {
-        id: `bk-${Date.now()}`,
-        venueName: venue?.name || "Wedding Venue",
-        district: venue?.district || "Bangladesh",
-        price: venue?.price || 150000,
-        eventDate,
-        eventLocation: eventLocation.trim() || venue?.location || "Bangladesh",
-        message: messageText.trim(),
-        status: "Pending (Local)",
-      };
-      const updated = [newEntry, ...bookings];
-      setBookings(updated);
-      localStorage.setItem("wedplan_bookings", JSON.stringify(updated));
-    } finally {
-      setSubmitting(false);
-    }
+    const next = [entry, ...bookings];
+    setBookings(next);
+    localStorage.setItem("wedplan_bookings", JSON.stringify(next));
+    setMsg(`Venue booked (${entry.venueName}) via ${paymentMethod}!`);
+    setAccountOrTrx("");
   };
 
   return (
-    <main style={styles.page}>
-      <div style={styles.container}>
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-          }}
-        >
+    <main style={{ minHeight: "100vh", background: "#fffdfb", color: "#1f2937", padding: "32px 20px 64px", fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
+      <div style={{ maxWidth: 1020, margin: "0 auto", display: "grid", gap: 20 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: "28px", fontWeight: 800 }}>
-              Venue Bookings &amp; Payments
-            </h1>
-            <p style={{ margin: "4px 0 0", fontSize: "14px", color: "#6a525e" }}>
-              Book wedding &amp; reception venues across Bangladesh.
-            </p>
+            <h1 style={{ margin: 0, fontSize: 30, fontWeight: 800 }}>Venue Booking &amp; Payment</h1>
+            <p style={{ margin: "6px 0 0", color: "#6b7280", fontSize: 14 }}>Book your selected venue and choose your preferred payment option.</p>
           </div>
-          <Link
-            href="/"
-            style={{
-              color: "#3c152b",
-              fontWeight: 700,
-              textDecoration: "none",
-              fontSize: "14px",
-            }}
-          >
-            ← Back to Venues
-          </Link>
+          <Link href="/venues" style={{ padding: "9px 15px", borderRadius: 999, border: "1px solid #d1d5db", textDecoration: "none", color: "#111827", fontWeight: 600, fontSize: 13 }}>← Back to Venues</Link>
         </div>
 
-        <section style={styles.card}>
-          <label style={{ fontSize: "13px", fontWeight: 700 }}>
-            Optional JWT Bearer Token (for live backend sync)
-          </label>
-          <input
-            type="text"
-            placeholder="Paste JWT token if backend auth is active..."
-            value={token}
-            onChange={(e) => setToken(e.target.value)}
-            style={styles.input}
-          />
-        </section>
+        <form onSubmit={handleConfirm} style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 24, display: "grid", gap: 16 }}>
+          <div>
+            <label style={{ fontSize: 13, fontWeight: 700 }}>Selected Venue</label>
+            <select value={venueId} onChange={(e) => setVenueId(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }}>
+              {ALL_VENUES.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.district} — {v.name} (৳{Number(v.price).toLocaleString()})
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <section style={styles.card}>
-          <h2 style={{ margin: "0 0 12px", fontSize: "18px", fontWeight: 700 }}>
-            Book a Wedding / Reception Venue
-          </h2>
-          <form onSubmit={handleSubmit}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
             <div>
-              <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                Choose Venue
-              </label>
-              <select
-                value={selectedVenueId}
-                onChange={(e) => setSelectedVenueId(e.target.value)}
-                style={styles.input}
-              >
-                {ALL_VENUES.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.district} — {v.name} (৳{Number(v.price).toLocaleString()})
-                  </option>
-                ))}
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Event Date</label>
+              <input type="date" value={eventDate} onChange={(e) => setEventDate(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }} />
+            </div>
+            <div>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Payment Method</label>
+              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }}>
+                {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
               </select>
             </div>
-
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                gap: "12px",
-                marginTop: "12px",
-              }}
-            >
-              <div>
-                <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                  Event Date
-                </label>
-                <input
-                  type="date"
-                  value={eventDate}
-                  onChange={(e) => setEventDate(e.target.value)}
-                  style={styles.input}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                  Event Location
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. Bogura Sadar"
-                  value={eventLocation}
-                  onChange={(e) => setEventLocation(e.target.value)}
-                  style={styles.input}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                  Notes / Program Type
-                </label>
-                <input
-                  type="text"
-                  placeholder="Wedding or Reception..."
-                  value={messageText}
-                  onChange={(e) => setMessageText(e.target.value)}
-                  style={styles.input}
-                />
-              </div>
+            <div>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Account / TrxID / Card Ref (optional)</label>
+              <input type="text" placeholder="e.g. 017XXXXXXXX or TRX9912" value={accountOrTrx} onChange={(e) => setAccountOrTrx(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }} />
             </div>
-
-            <button type="submit" disabled={submitting} style={styles.btn}>
-              {submitting ? "Saving..." : "Confirm Venue Booking"}
-            </button>
-          </form>
-        </section>
-
-        {feedback && (
-          <div
-            style={{
-              ...styles.card,
-              backgroundColor: "#ecfdf5",
-              borderColor: "#a7f3d0",
-              color: "#065f46",
-              fontWeight: 600,
-            }}
-          >
-            {feedback}
           </div>
-        )}
 
-        {notice && (
-          <div
-            style={{
-              ...styles.card,
-              backgroundColor: "#fffbeb",
-              borderColor: "#fde68a",
-              color: "#92400e",
-              fontWeight: 600,
-            }}
-          >
-            {notice}
+          <div style={{ background: "#f8fafc", border: "1px solid #e5e7eb", borderRadius: 12, padding: 14, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+            <span style={{ fontSize: 14 }}>Selected: <strong>{selectedVenue?.name}</strong> ({selectedVenue?.district})</span>
+            <strong style={{ fontSize: 16, color: "#0f3d6e" }}>Total: ৳{Number(selectedVenue?.price || 0).toLocaleString()}</strong>
           </div>
-        )}
 
-        <section style={styles.card}>
-          <h2 style={{ margin: "0 0 12px", fontSize: "18px", fontWeight: 700 }}>
-            Venue Bookings ({bookings.length})
-          </h2>
+          <button type="submit" style={{ padding: 12, borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, fontSize: 14, cursor: "pointer" }}>
+            Confirm Booking &amp; Proceed with {paymentMethod}
+          </button>
+        </form>
+
+        {err && <div style={{ background: "#fef2f2", border: "1px solid #fecaca", color: "#991b1b", padding: 14, borderRadius: 12, fontWeight: 600 }}>{err}</div>}
+        {msg && <div style={{ background: "#ecfdf5", border: "1px solid #a7f3d0", color: "#065f46", padding: 14, borderRadius: 12, fontWeight: 600 }}>{msg}</div>}
+
+        <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
+          <h2 style={{ margin: "0 0 12px", fontSize: 18, fontWeight: 700 }}>Confirmed Bookings ({bookings.length})</h2>
           {bookings.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "14px", color: "#6a525e" }}>
-              No venue bookings yet. Select a venue and event date above.
-            </p>
+            <p style={{ margin: 0, color: "#6b7280", fontSize: 14 }}>No bookings yet. Select a venue and date above.</p>
           ) : (
-            <div style={{ display: "grid", gap: "12px" }}>
+            <div style={{ display: "grid", gap: 10 }}>
               {bookings.map((b) => (
-                <div
-                  key={b.id}
-                  style={{
-                    padding: "14px",
-                    borderRadius: "12px",
-                    border: "1px solid #f0e1e6",
-                    backgroundColor: "#fffdfd",
-                  }}
-                >
-                  <strong>{b.venueName}</strong> — {b.district}
-                  <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#6a525e" }}>
-                    Date: {b.eventDate} · Location: {b.eventLocation} · Fee: ৳
-                    {Number(b.price || 0).toLocaleString()} · Status: {b.status}
+                <div key={b.id} style={{ padding: 14, borderRadius: 12, border: "1px solid #e5e7eb", background: "#fafafa" }}>
+                  <strong>{b.venueName}</strong> — {b.district} <span style={{ fontSize: 12, color: "#0f3d6e", fontWeight: 700 }}>({b.id})</span>
+                  <p style={{ margin: "4px 0 0", fontSize: 13, color: "#4b5563" }}>
+                    Date: {b.eventDate} · Payment: {b.paymentMethod} ({b.reference}) · Amount: ৳{Number(b.amount).toLocaleString()} · {b.status}
                   </p>
                 </div>
               ))}
