@@ -131,7 +131,9 @@ export default function BookingsAndPaymentsPage() {
       const updated = [newEntry, ...bookings];
       setBookings(updated);
       localStorage.setItem("wedplan_bookings", JSON.stringify(updated));
-      setFeedback(`Booking request saved for ${newEntry.venueName} (${newEntry.district}).`);
+      setFeedback(
+        `Booking request saved for ${newEntry.venueName} (${newEntry.district}).`
+      );
       setMessageText("");
     } catch (err) {
       setNotice(
@@ -172,7 +174,7 @@ export default function BookingsAndPaymentsPage() {
               Venue Bookings &amp; Payments
             </h1>
             <p style={{ margin: "4px 0 0", fontSize: "14px", color: "#6a525e" }}>
-              Book wedding &amp; reception venues across all 64 districts.
+              Book wedding &amp; reception venues across Bangladesh.
             </p>
           </div>
           <Link
@@ -208,7 +210,7 @@ export default function BookingsAndPaymentsPage() {
           <form onSubmit={handleSubmit}>
             <div>
               <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                Choose Venue ({ALL_VENUES.length} Venues in 64 Districts)
+                Choose Venue
               </label>
               <select
                 value={selectedVenueId}

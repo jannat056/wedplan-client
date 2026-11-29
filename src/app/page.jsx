@@ -4,6 +4,15 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ALL_VENUES, BANGLADESH_DISTRICTS } from "@/data/venues";
 
+const VENUE_TYPES = [
+  "All Venue Types",
+  "Wedding & Reception Resort",
+  "Garden Wedding & Reception",
+  "Grand Reception Hall",
+  "Luxury Reception & Wedding",
+  "Outdoor & Reception Venue",
+];
+
 const styles = {
   page: {
     minHeight: "100vh",
@@ -40,9 +49,9 @@ const styles = {
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
-    gap: "18px",
+    gap: "20px",
     fontSize: "14px",
-    fontWeight: 500,
+    fontWeight: 600,
     color: "#4d3642",
   },
   navBtn: {
@@ -204,15 +213,6 @@ const styles = {
   },
 };
 
-const VENUE_TYPES = [
-  "All Venue Types",
-  "Wedding & Reception Resort",
-  "Garden Wedding & Reception",
-  "Grand Reception Hall",
-  "Luxury Reception & Wedding",
-  "Outdoor & Reception Venue",
-];
-
 export default function WedPlanHomePage() {
   const [selectedDistrict, setSelectedDistrict] = useState("Bogura");
   const [selectedType, setSelectedType] = useState("All Venue Types");
@@ -221,7 +221,7 @@ export default function WedPlanHomePage() {
 
   const jumpToVenues = (presetType = null) => {
     if (presetType) setSelectedType(presetType);
-    const el = document.getElementById("venues-64");
+    const el = document.getElementById("venues-list");
     if (el) el.scrollIntoView({ behavior: "smooth" });
   };
 
@@ -255,7 +255,7 @@ export default function WedPlanHomePage() {
               onClick={() => jumpToVenues("All Venue Types")}
               style={styles.navBtn}
             >
-              64 Districts Venues ({ALL_VENUES.length})
+              Venues
             </button>
             <button
               type="button"
@@ -288,18 +288,19 @@ export default function WedPlanHomePage() {
             From Momo Inn, Naz Garden &amp; Korotowa in Bogura to top reception
             venues in every district of Bangladesh.
           </p>
-          <a href="#venues-64" style={styles.heroCta}>
-            Explore Venues by District
+          <a href="#venues-list" style={styles.heroCta}>
+            Explore Venues
           </a>
         </div>
       </section>
 
-      <section id="venues-64" style={styles.section}>
+      <section id="venues-list" style={styles.section}>
         <h2 style={styles.sectionHeading}>
           Wedding &amp; Reception Venues ({ALL_VENUES.length}+ Listed)
         </h2>
         <p style={styles.sectionSub}>
-          Filter by district or venue style, or search directly for a venue name.
+          Select any district across Bangladesh, filter by venue style, or search by
+          venue name.
         </p>
 
         <div style={styles.filterBar}>
