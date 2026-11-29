@@ -11,7 +11,7 @@ const styles = {
     backgroundColor: "#fffdfb",
     color: "#241b22",
     fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
-    padding: "32px 20px 60px",
+    padding: "32px 20px 64px",
   },
   container: {
     maxWidth: "1040px",
@@ -49,106 +49,107 @@ const styles = {
   },
 };
 
-export default function BookingsPage() {
+export default function BookingsAndPaymentsPage() {
   const [token, setToken] = useState("");
   const [selectedVenueId, setSelectedVenueId] = useState(ALL_VENUES[0]?.id || "");
   const [eventDate, setEventDate] = useState("");
   const [eventLocation, setEventLocation] = useState("");
   const [messageText, setMessageText] = useState("");
   const [bookings, setBookings] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState("");
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+
+  const loadLocalBookings = useCallback(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("wedplan_bookings") || "[]");
+      if (Array.isArray(saved)) setBookings(saved);
+    } catch {
+      setBookings([]);
+    }
+  }, []);
 
   useEffect(() => {
-    const saved =
+    const savedToken =
       localStorage.getItem("wedplan_token") || localStorage.getItem("token") || "";
-    if (saved) setToken(saved);
+    if (savedToken) setToken(savedToken);
+
+    loadLocalBookings();
 
     const params = new URLSearchParams(window.location.search);
     const venueParam = params.get("venue");
     const districtParam = params.get("district");
-    if (districtParam) {
-      setEventLocation(districtParam);
-    }
+    if (districtParam) setEventLocation(districtParam);
     if (venueParam) {
-      const matched = ALL_VENUES.find(
+      const found = ALL_VENUES.find(
         (v) => v.name.toLowerCase() === venueParam.toLowerCase()
       );
-      if (matched) setSelectedVenueId(matched.id);
+      if (found) setSelectedVenueId(found.id);
     }
-  }, []);
-
-  const loadBookings = useCallback(async (authToken) => {
-    const cleanToken = (authToken || "").trim();
-    if (!cleanToken) {
-      setError(
-        "No JWT token found. Paste a valid Bearer token above to load bookings from the backend."
-      );
-      return;
-    }
-
-    try {
-      setLoading(true);
-      setError("");
-      const data = await apiRequest("/api/bookings", {
-        method: "GET",
-        token: cleanToken,
-      });
-      setBookings(Array.isArray(data.bookings) ? data.bookings : []);
-    } catch (err) {
-      setError(
-        err.message ||
-          "Could not fetch bookings. Ensure backend is running on port 5000 and token is valid."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (token.trim()) {
-      localStorage.setItem("wedplan_token", token.trim());
-      loadBookings(token.trim());
-    }
-  }, [token, loadBookings]);
+  }, [loadLocalBookings]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError("");
     setFeedback("");
+    setNotice("");
 
-    if (!token.trim()) {
-      setError("Please enter a valid JWT Bearer token before submitting a booking.");
-      return;
-    }
     if (!eventDate) {
-      setError("Please choose an event date.");
+      setNotice("Please select an event date first.");
       return;
     }
 
-    const chosenVenue =
-      ALL_VENUES.find((v) => v.id === selectedVenueId) || ALL_VENUES[0];
+    const venue = ALL_VENUES.find((v) => v.id === selectedVenueId) || ALL_VENUES[0];
+    setSubmitting(true);
 
     try {
-      setSubmitting(true);
-      const res = await apiRequest("/api/bookings", {
-        method: "POST",
-        token: token.trim(),
-        body: {
-          venueName: chosenVenue?.name,
-          district: chosenVenue?.district,
-          eventDate,
-          eventLocation: eventLocation.trim() || chosenVenue?.location,
-          message: messageText.trim(),
-        },
-      });
-      setFeedback(res.message || "Booking request submitted successfully.");
+      if (token.trim()) {
+        localStorage.setItem("wedplan_token", token.trim());
+        await apiRequest("/api/bookings", {
+          method: "POST",
+          token: token.trim(),
+          body: {
+            venueName: venue?.name,
+            district: venue?.district,
+            eventDate,
+            eventLocation: eventLocation.trim() || venue?.location,
+            message: messageText.trim(),
+          },
+        });
+      }
+
+      const newEntry = {
+        id: `bk-${Date.now()}`,
+        venueName: venue?.name || "Wedding Venue",
+        district: venue?.district || "Bangladesh",
+        price: venue?.price || 150000,
+        eventDate,
+        eventLocation: eventLocation.trim() || venue?.location || "Bangladesh",
+        message: messageText.trim(),
+        status: "Pending",
+      };
+
+      const updated = [newEntry, ...bookings];
+      setBookings(updated);
+      localStorage.setItem("wedplan_bookings", JSON.stringify(updated));
+      setFeedback(`Booking request saved for ${newEntry.venueName} (${newEntry.district}).`);
       setMessageText("");
-      await loadBookings(token.trim());
     } catch (err) {
-      setError(err.message || "Failed to submit booking request.");
+      setNotice(
+        `Backend sync skipped (${err.message}). Saved locally so you can test the UI.`
+      );
+      const newEntry = {
+        id: `bk-${Date.now()}`,
+        venueName: venue?.name || "Wedding Venue",
+        district: venue?.district || "Bangladesh",
+        price: venue?.price || 150000,
+        eventDate,
+        eventLocation: eventLocation.trim() || venue?.location || "Bangladesh",
+        message: messageText.trim(),
+        status: "Pending (Local)",
+      };
+      const updated = [newEntry, ...bookings];
+      setBookings(updated);
+      localStorage.setItem("wedplan_bookings", JSON.stringify(updated));
     } finally {
       setSubmitting(false);
     }
@@ -168,10 +169,10 @@ export default function BookingsPage() {
         >
           <div>
             <h1 style={{ margin: 0, fontSize: "28px", fontWeight: 800 }}>
-              Venue Bookings &amp; Subscription Checkout
+              Venue Bookings &amp; Payments
             </h1>
             <p style={{ margin: "4px 0 0", fontSize: "14px", color: "#6a525e" }}>
-              Request bookings for wedding &amp; reception venues across 64 districts.
+              Book wedding &amp; reception venues across all 64 districts.
             </p>
           </div>
           <Link
@@ -183,17 +184,17 @@ export default function BookingsPage() {
               fontSize: "14px",
             }}
           >
-            ← Back to 64 Districts Venues
+            ← Back to Venues
           </Link>
         </div>
 
         <section style={styles.card}>
           <label style={{ fontSize: "13px", fontWeight: 700 }}>
-            JWT Bearer Token
+            Optional JWT Bearer Token (for live backend sync)
           </label>
           <input
             type="text"
-            placeholder="Paste your JWT token here..."
+            placeholder="Paste JWT token if backend auth is active..."
             value={token}
             onChange={(e) => setToken(e.target.value)}
             style={styles.input}
@@ -202,12 +203,12 @@ export default function BookingsPage() {
 
         <section style={styles.card}>
           <h2 style={{ margin: "0 0 12px", fontSize: "18px", fontWeight: 700 }}>
-            Submit Booking Request
+            Book a Wedding / Reception Venue
           </h2>
           <form onSubmit={handleSubmit}>
             <div>
               <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                Select Venue ({ALL_VENUES.length} Venues in 64 Districts)
+                Choose Venue ({ALL_VENUES.length} Venues in 64 Districts)
               </label>
               <select
                 value={selectedVenueId}
@@ -248,7 +249,7 @@ export default function BookingsPage() {
                 </label>
                 <input
                   type="text"
-                  placeholder="e.g. Bogura Sadar or Gulshan, Dhaka"
+                  placeholder="e.g. Bogura Sadar"
                   value={eventLocation}
                   onChange={(e) => setEventLocation(e.target.value)}
                   style={styles.input}
@@ -257,11 +258,11 @@ export default function BookingsPage() {
 
               <div>
                 <label style={{ fontSize: "13px", fontWeight: 600 }}>
-                  Additional Message
+                  Notes / Program Type
                 </label>
                 <input
                   type="text"
-                  placeholder="Wedding / Reception details..."
+                  placeholder="Wedding or Reception..."
                   value={messageText}
                   onChange={(e) => setMessageText(e.target.value)}
                   style={styles.input}
@@ -270,7 +271,7 @@ export default function BookingsPage() {
             </div>
 
             <button type="submit" disabled={submitting} style={styles.btn}>
-              {submitting ? "Submitting..." : "Submit Booking Request"}
+              {submitting ? "Saving..." : "Confirm Venue Booking"}
             </button>
           </form>
         </section>
@@ -289,37 +290,33 @@ export default function BookingsPage() {
           </div>
         )}
 
-        {error && (
+        {notice && (
           <div
             style={{
               ...styles.card,
-              backgroundColor: "#fef2f2",
-              borderColor: "#fecaca",
-              color: "#991b1b",
+              backgroundColor: "#fffbeb",
+              borderColor: "#fde68a",
+              color: "#92400e",
               fontWeight: 600,
             }}
           >
-            {error}
+            {notice}
           </div>
         )}
 
         <section style={styles.card}>
           <h2 style={{ margin: "0 0 12px", fontSize: "18px", fontWeight: 700 }}>
-            Bookings List ({bookings.length})
+            Venue Bookings ({bookings.length})
           </h2>
-          {loading ? (
+          {bookings.length === 0 ? (
             <p style={{ margin: 0, fontSize: "14px", color: "#6a525e" }}>
-              Loading bookings...
-            </p>
-          ) : bookings.length === 0 ? (
-            <p style={{ margin: 0, fontSize: "14px", color: "#6a525e" }}>
-              No bookings displayed yet. Add a valid token or submit a request.
+              No venue bookings yet. Select a venue and event date above.
             </p>
           ) : (
             <div style={{ display: "grid", gap: "12px" }}>
               {bookings.map((b) => (
                 <div
-                  key={b._id || b.id}
+                  key={b.id}
                   style={{
                     padding: "14px",
                     borderRadius: "12px",
@@ -327,10 +324,10 @@ export default function BookingsPage() {
                     backgroundColor: "#fffdfd",
                   }}
                 >
-                  <strong>{b.venueName || b.serviceTitle || "Venue Booking"}</strong>
+                  <strong>{b.venueName}</strong> — {b.district}
                   <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#6a525e" }}>
-                    Date: {b.eventDate || "N/A"} · Location: {b.eventLocation || "N/A"}{" "}
-                    · Status: {b.status || "Pending"}
+                    Date: {b.eventDate} · Location: {b.eventLocation} · Fee: ৳
+                    {Number(b.price || 0).toLocaleString()} · Status: {b.status}
                   </p>
                 </div>
               ))}

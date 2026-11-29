@@ -4,45 +4,6 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ALL_VENUES, BANGLADESH_DISTRICTS } from "@/data/venues";
 
-const CATEGORIES = [
-  {
-    name: "Wedding Venues",
-    subtitle: "Reception halls, banquet & garden venues across 64 districts",
-    image:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Photography & Videography",
-    subtitle: "Candid stories, holud & cinematic films",
-    image:
-      "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Decoration & Florist",
-    subtitle: "Stage, floral mandap & lighting design",
-    image:
-      "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Catering Services",
-    subtitle: "Traditional feast, live stations & desserts",
-    image:
-      "https://images.unsplash.com/photo-1555244162-803834f70033?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Makeup & Styling",
-    subtitle: "Bridal glow, hair styling & party makeup",
-    image:
-      "https://images.unsplash.com/photo-1487412947147-5cebf100ffc2?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    name: "Wedding Fashion",
-    subtitle: "Bridal lehengas, sherwanis, jewelry & rings",
-    image:
-      "https://images.unsplash.com/photo-1594552072238-b8a33785b261?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
 const styles = {
   page: {
     minHeight: "100vh",
@@ -84,6 +45,14 @@ const styles = {
     fontWeight: 500,
     color: "#4d3642",
   },
+  navBtn: {
+    background: "none",
+    border: "none",
+    padding: 0,
+    font: "inherit",
+    color: "#4d3642",
+    cursor: "pointer",
+  },
   navLink: {
     color: "#4d3642",
     textDecoration: "none",
@@ -108,7 +77,7 @@ const styles = {
   },
   heroSection: {
     position: "relative",
-    minHeight: "430px",
+    minHeight: "420px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -116,7 +85,7 @@ const styles = {
     color: "#ffffff",
     padding: "48px 20px",
     backgroundImage:
-      "linear-gradient(rgba(28, 12, 22, 0.5), rgba(28, 12, 22, 0.58)), url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80')",
+      "linear-gradient(rgba(28, 12, 22, 0.52), rgba(28, 12, 22, 0.6)), url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80')",
     backgroundSize: "cover",
     backgroundPosition: "center",
   },
@@ -149,12 +118,7 @@ const styles = {
   section: {
     maxWidth: "1180px",
     margin: "0 auto",
-    padding: "44px 24px",
-  },
-  sectionSoftBg: {
-    backgroundColor: "#fdf3f6",
-    borderTop: "1px solid #f7e3ea",
-    borderBottom: "1px solid #f7e3ea",
+    padding: "44px 24px 70px",
   },
   sectionHeading: {
     margin: "0 0 8px",
@@ -171,7 +135,7 @@ const styles = {
     textAlign: "center",
   },
   filterBar: {
-    maxWidth: "820px",
+    maxWidth: "860px",
     margin: "0 auto 28px",
     backgroundColor: "#ffffff",
     border: "1px solid #edd8e0",
@@ -179,7 +143,7 @@ const styles = {
     padding: "14px",
     boxShadow: "0 10px 28px rgba(60, 21, 43, 0.06)",
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(185px, 1fr))",
     gap: "12px",
   },
   input: {
@@ -240,25 +204,43 @@ const styles = {
   },
 };
 
+const VENUE_TYPES = [
+  "All Venue Types",
+  "Wedding & Reception Resort",
+  "Garden Wedding & Reception",
+  "Grand Reception Hall",
+  "Luxury Reception & Wedding",
+  "Outdoor & Reception Venue",
+];
+
 export default function WedPlanHomePage() {
   const [selectedDistrict, setSelectedDistrict] = useState("Bogura");
+  const [selectedType, setSelectedType] = useState("All Venue Types");
   const [searchText, setSearchText] = useState("");
-  const [showAllVenues, setShowAllVenues] = useState(false);
+  const [showMultiDistrict, setShowMultiDistrict] = useState(false);
+
+  const jumpToVenues = (presetType = null) => {
+    if (presetType) setSelectedType(presetType);
+    const el = document.getElementById("venues-64");
+    if (el) el.scrollIntoView({ behavior: "smooth" });
+  };
 
   const visibleVenues = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const filtered = ALL_VENUES.filter((v) => {
       const districtMatch =
-        showAllVenues || !selectedDistrict || v.district === selectedDistrict;
+        showMultiDistrict || !selectedDistrict || v.district === selectedDistrict;
+      const typeMatch =
+        selectedType === "All Venue Types" || v.type === selectedType;
       const textMatch =
         !q ||
         v.name.toLowerCase().includes(q) ||
         v.district.toLowerCase().includes(q) ||
         v.type.toLowerCase().includes(q);
-      return districtMatch && textMatch;
+      return districtMatch && typeMatch && textMatch;
     });
-    return showAllVenues ? filtered.slice(0, 24) : filtered;
-  }, [selectedDistrict, searchText, showAllVenues]);
+    return showMultiDistrict ? filtered.slice(0, 24) : filtered;
+  }, [selectedDistrict, selectedType, searchText, showMultiDistrict]);
 
   return (
     <div style={styles.page}>
@@ -268,12 +250,20 @@ export default function WedPlanHomePage() {
             wedplan
           </Link>
           <nav style={styles.navLinks}>
-            <a href="#venues-64" style={styles.navLink}>
+            <button
+              type="button"
+              onClick={() => jumpToVenues("All Venue Types")}
+              style={styles.navBtn}
+            >
               64 Districts Venues ({ALL_VENUES.length})
-            </a>
-            <a href="#categories" style={styles.navLink}>
-              Categories
-            </a>
+            </button>
+            <button
+              type="button"
+              onClick={() => jumpToVenues("Garden Wedding & Reception")}
+              style={styles.navBtn}
+            >
+              Venue Styles
+            </button>
             <Link href="/bookings" style={styles.navLink}>
               Bookings &amp; Payments
             </Link>
@@ -295,8 +285,8 @@ export default function WedPlanHomePage() {
             Wedding &amp; Reception Venues Across All 64 Districts
           </h1>
           <p style={styles.heroSub}>
-            From Momo Inn, Naz Garden &amp; Korotowa in Bogura to top halls in Dhaka,
-            Chattogram, Sylhet, Rajshahi, and every district of Bangladesh.
+            From Momo Inn, Naz Garden &amp; Korotowa in Bogura to top reception
+            venues in every district of Bangladesh.
           </p>
           <a href="#venues-64" style={styles.heroCta}>
             Explore Venues by District
@@ -309,8 +299,7 @@ export default function WedPlanHomePage() {
           Wedding &amp; Reception Venues ({ALL_VENUES.length}+ Listed)
         </h2>
         <p style={styles.sectionSub}>
-          Select any of Bangladesh&apos;s 64 districts to see curated wedding &amp;
-          reception venues, or search by venue name.
+          Filter by district or venue style, or search directly for a venue name.
         </p>
 
         <div style={styles.filterBar}>
@@ -318,7 +307,7 @@ export default function WedPlanHomePage() {
             value={selectedDistrict}
             onChange={(e) => {
               setSelectedDistrict(e.target.value);
-              setShowAllVenues(false);
+              setShowMultiDistrict(false);
             }}
             style={styles.input}
           >
@@ -330,9 +319,21 @@ export default function WedPlanHomePage() {
             ))}
           </select>
 
+          <select
+            value={selectedType}
+            onChange={(e) => setSelectedType(e.target.value)}
+            style={styles.input}
+          >
+            {VENUE_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+
           <input
             type="text"
-            placeholder="Search venue (e.g. Momo Inn, Naz Garden, Korotowa)"
+            placeholder="Search venue (e.g. Momo Inn, Naz Garden)"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             style={styles.input}
@@ -340,7 +341,7 @@ export default function WedPlanHomePage() {
 
           <button
             type="button"
-            onClick={() => setShowAllVenues((prev) => !prev)}
+            onClick={() => setShowMultiDistrict((prev) => !prev)}
             style={{
               ...styles.input,
               backgroundColor: "#fdf3f6",
@@ -348,66 +349,72 @@ export default function WedPlanHomePage() {
               cursor: "pointer",
             }}
           >
-            {showAllVenues ? "Filter by District" : "Show Multi-District Sample"}
+            {showMultiDistrict ? "District View" : "Multi-District View"}
           </button>
         </div>
 
-        <div style={styles.grid3}>
-          {visibleVenues.map((venue) => (
-            <div key={venue.id} style={styles.card}>
-              <div>
-                <img src={venue.image} alt={venue.name} style={styles.cardImg} />
-                <div style={styles.cardBody}>
-                  <h3 style={styles.cardTitle}>{venue.name}</h3>
-                  <p style={styles.cardMeta}>
-                    {venue.district} · {venue.type}
-                  </p>
-                  <p style={styles.cardMeta}>Capacity: {venue.capacity}</p>
-                  <p
-                    style={{
-                      margin: "10px 0 0",
-                      fontSize: "14px",
-                      fontWeight: 700,
-                      color: "#3c152b",
-                    }}
-                  >
-                    ৳{Number(venue.price).toLocaleString()}
-                  </p>
-                  <Link
-                    href={`/bookings?venue=${encodeURIComponent(
-                      venue.name
-                    )}&district=${encodeURIComponent(venue.district)}&price=${
-                      venue.price
-                    }`}
-                    style={styles.bookBtn}
-                  >
-                    Request Booking
-                  </Link>
-                </div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="categories" style={styles.sectionSoftBg}>
-        <div style={styles.section}>
-          <h2 style={styles.sectionHeading}>Wedding Service Categories</h2>
-          <p style={styles.sectionSub}>
-            Complete your wedding &amp; reception plan with trusted vendors.
-          </p>
+        {visibleVenues.length === 0 ? (
+          <div
+            style={{
+              ...styles.card,
+              padding: "28px",
+              textAlign: "center",
+            }}
+          >
+            <p style={{ margin: 0, fontWeight: 600 }}>
+              No venues match this filter combination.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedDistrict("Bogura");
+                setSelectedType("All Venue Types");
+                setSearchText("");
+                setShowMultiDistrict(false);
+              }}
+              style={{ ...styles.bookBtn, border: "none", cursor: "pointer" }}
+            >
+              Reset to Bogura Venues
+            </button>
+          </div>
+        ) : (
           <div style={styles.grid3}>
-            {CATEGORIES.map((cat) => (
-              <div key={cat.name} style={styles.card}>
-                <img src={cat.image} alt={cat.name} style={styles.cardImg} />
-                <div style={styles.cardBody}>
-                  <h3 style={styles.cardTitle}>{cat.name}</h3>
-                  <p style={styles.cardMeta}>{cat.subtitle}</p>
+            {visibleVenues.map((venue) => (
+              <div key={venue.id} style={styles.card}>
+                <div>
+                  <img src={venue.image} alt={venue.name} style={styles.cardImg} />
+                  <div style={styles.cardBody}>
+                    <h3 style={styles.cardTitle}>{venue.name}</h3>
+                    <p style={styles.cardMeta}>
+                      {venue.district} · {venue.type}
+                    </p>
+                    <p style={styles.cardMeta}>Capacity: {venue.capacity}</p>
+                    <p
+                      style={{
+                        margin: "10px 0 0",
+                        fontSize: "14px",
+                        fontWeight: 700,
+                        color: "#3c152b",
+                      }}
+                    >
+                      ৳{Number(venue.price).toLocaleString()}
+                    </p>
+                    <Link
+                      href={`/bookings?venue=${encodeURIComponent(
+                        venue.name
+                      )}&district=${encodeURIComponent(venue.district)}&price=${
+                        venue.price
+                      }`}
+                      style={styles.bookBtn}
+                    >
+                      Request Venue Booking
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}
           </div>
-        </div>
+        )}
       </section>
     </div>
   );
