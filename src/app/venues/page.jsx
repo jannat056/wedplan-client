@@ -79,188 +79,96 @@ const VENUE_TYPES = [
   "Outdoor & Reception Venue",
 ];
 
-const FEATURED_BY_DISTRICT = {
-  Bogura: [
-    {
-      name: "Momo Inn Park & Resort",
-      type: "Wedding & Reception Resort",
-      capacity: "800–1500 Guests",
-      price: 220000,
-      image:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Naz Garden Banquet & Lawn",
-      type: "Garden Wedding & Reception",
-      capacity: "500–900 Guests",
-      price: 135000,
-      image:
-        "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Korotowa Convention & Heritage Hall",
-      type: "Grand Reception Hall",
-      capacity: "600–1100 Guests",
-      price: 150000,
-      image:
-        "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
-    },
-  ],
-  Dhaka: [
-    {
-      name: "Radisson Blu Water Garden Grand Ballroom",
-      type: "Luxury Reception & Wedding",
-      capacity: "700–1200 Guests",
-      price: 450000,
-      image:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "International Convention City Bashundhara (ICCB)",
-      type: "Grand Reception Hall",
-      capacity: "1000–2500 Guests",
-      price: 380000,
-      image:
-        "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Sena Malancha Banquet & Garden",
-      type: "Garden Wedding & Reception",
-      capacity: "500–950 Guests",
-      price: 240000,
-      image:
-        "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-    },
-  ],
-  Chattogram: [
-    {
-      name: "Radisson Blu Chattogram Bay View",
-      type: "Luxury Reception & Wedding",
-      capacity: "600–1100 Guests",
-      price: 340000,
-      image:
-        "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "The Peninsula Chittagong Banquet",
-      type: "Grand Reception Hall",
-      capacity: "450–850 Guests",
-      price: 210000,
-      image:
-        "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Karnaphuli Garden & Convention",
-      type: "Garden Wedding & Reception",
-      capacity: "500–900 Guests",
-      price: 165000,
-      image:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-    },
-  ],
-  Sylhet: [
-    {
-      name: "Grand Palace Hotel & Resort",
-      type: "Wedding & Reception Resort",
-      capacity: "600–1200 Guests",
-      price: 290000,
-      image:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Rose View Banquet & Convention",
-      type: "Grand Reception Hall",
-      capacity: "450–800 Guests",
-      price: 175000,
-      image:
-        "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Surma Valley Garden Lawn",
-      type: "Garden Wedding & Reception",
-      capacity: "400–750 Guests",
-      price: 145000,
-      image:
-        "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-    },
-  ],
-  Rajshahi: [
-    {
-      name: "Grand River View Hotel & Banquet",
-      type: "Grand Reception Hall",
-      capacity: "500–900 Guests",
-      price: 165000,
-      image:
-        "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Padma Garden & Resort",
-      type: "Garden Wedding & Reception",
-      capacity: "450–800 Guests",
-      price: 130000,
-      image:
-        "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-    },
-    {
-      name: "Silk City Convention Center",
-      type: "Wedding & Reception Resort",
-      capacity: "600–1000 Guests",
-      price: 155000,
-      image:
-        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-    },
-  ],
-};
-const PHOTOS = [
-  "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
-  "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80",
+const TYPE_CONFIG = [
+  {
+    type: "Wedding & Reception Resort",
+    suffix: "Resort & Wedding Retreat",
+    capacity: "700–1500 Guests",
+    basePrice: 210000,
+    image:
+      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    type: "Garden Wedding & Reception",
+    suffix: "Garden Banquet & Lawn",
+    capacity: "500–950 Guests",
+    basePrice: 145000,
+    image:
+      "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    type: "Grand Reception Hall",
+    suffix: "Grand Convention & Reception Hall",
+    capacity: "650–1400 Guests",
+    basePrice: 175000,
+    image:
+      "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    type: "Luxury Reception & Wedding",
+    suffix: "Royal Ballroom & Heritage Suite",
+    capacity: "600–1200 Guests",
+    basePrice: 295000,
+    image:
+      "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=900&q=80",
+  },
+  {
+    type: "Outdoor & Reception Venue",
+    suffix: "Open-Air Courtyard & Reception Lawn",
+    capacity: "450–1000 Guests",
+    basePrice: 135000,
+    image:
+      "https://images.unsplash.com/photo-1464366400600-7168b8af9bc3?auto=format&fit=crop&w=900&q=80",
+  },
 ];
 
-const VENUES_64_DISTRICTS = DISTRICTS_64.flatMap((district, idx) => {
-  if (FEATURED_BY_DISTRICT[district]) {
-    return FEATURED_BY_DISTRICT[district].map((item, i) => ({
-      id: `${district.toLowerCase().replace(/[^a-z0-9]/g, "-")}-${i + 1}`,
-      name: item.name,
-      district,
-      type: item.type,
-      capacity: item.capacity,
-      price: item.price,
-      image: item.image,
-    }));
-  }
+const LANDMARK_NAMES = {
+  Bogura: {
+    "Wedding & Reception Resort": "Momo Inn Park & Resort",
+    "Garden Wedding & Reception": "Naz Garden Banquet & Lawn",
+    "Grand Reception Hall": "Korotowa Convention & Heritage Hall",
+  },
+  Dhaka: {
+    "Luxury Reception & Wedding": "Radisson Blu Water Garden Grand Ballroom",
+    "Grand Reception Hall": "International Convention City Bashundhara (ICCB)",
+    "Garden Wedding & Reception": "Sena Malancha Banquet & Garden",
+    "Wedding & Reception Resort": "Purbachal Green Valley Resort",
+    "Outdoor & Reception Venue": "Gulshan Lakeview Open Courtyard",
+  },
+  Chattogram: {
+    "Luxury Reception & Wedding": "Radisson Blu Chattogram Bay View",
+    "Grand Reception Hall": "The Peninsula Chittagong Banquet",
+    "Garden Wedding & Reception": "Karnaphuli Garden & Convention",
+  },
+  Sylhet: {
+    "Wedding & Reception Resort": "Grand Palace Hotel & Resort",
+    "Grand Reception Hall": "Rose View Banquet & Convention",
+    "Garden Wedding & Reception": "Surma Valley Garden Lawn",
+  },
+  Rajshahi: {
+    "Grand Reception Hall": "Grand River View Hotel & Banquet",
+    "Garden Wedding & Reception": "Padma Garden & Resort",
+    "Wedding & Reception Resort": "Silk City Convention Center",
+  },
+};
+const VENUES_64_DISTRICTS = DISTRICTS_64.flatMap((district, dIdx) =>
+  TYPE_CONFIG.map((cfg, tIdx) => {
+    const customTitle = LANDMARK_NAMES[district]?.[cfg.type];
+    const slug = `${district}-${cfg.type}`
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-");
 
-  return [
-    {
-      id: `${district.toLowerCase().replace(/[^a-z0-9]/g, "-")}-1`,
-      name: `${district} Royal Convention & Banquet`,
+    return {
+      id: `${slug}-${tIdx + 1}`,
+      name: customTitle || `${district} ${cfg.suffix}`,
       district,
-      type: "Grand Reception Hall",
-      capacity: "500–900 Guests",
-      price: 115000 + (idx % 6) * 18000,
-      image: PHOTOS[idx % PHOTOS.length],
-    },
-    {
-      id: `${district.toLowerCase().replace(/[^a-z0-9]/g, "-")}-2`,
-      name: `${district} Garden Resort & Lawn`,
-      district,
-      type: "Garden Wedding & Reception",
-      capacity: "600–1100 Guests",
-      price: 135000 + (idx % 5) * 20000,
-      image: PHOTOS[(idx + 1) % PHOTOS.length],
-    },
-    {
-      id: `${district.toLowerCase().replace(/[^a-z0-9]/g, "-")}-3`,
-      name: `${district} Heritage Reception Hall`,
-      district,
-      type: "Wedding & Reception Resort",
-      capacity: "400–800 Guests",
-      price: 125000 + (idx % 4) * 15000,
-      image: PHOTOS[(idx + 2) % PHOTOS.length],
-    },
-  ];
-});
+      type: cfg.type,
+      capacity: cfg.capacity,
+      price: cfg.basePrice + ((dIdx + tIdx) % 5) * 15000,
+      image: cfg.image,
+    };
+  })
+);
 
 export default function VenuesPage() {
   const [selectedDistrict, setSelectedDistrict] = useState("Bogura");
@@ -317,7 +225,8 @@ export default function VenuesPage() {
             </h1>
             <p style={{ margin: "6px 0 0", color: "#4b5563", fontSize: 14 }}>
               Currently showing:{" "}
-              <strong style={{ color: "#0f3d6e" }}>{activeLabel}</strong> (
+              <strong style={{ color: "#0f3d6e" }}>{activeLabel}</strong> ·{" "}
+              <strong style={{ color: "#0f3d6e" }}>{selectedType}</strong> (
               {filteredVenues.length} venues)
             </p>
           </div>
@@ -396,7 +305,7 @@ export default function VenuesPage() {
 
           <input
             type="text"
-            placeholder="Search venue or district (e.g. Dhaka, Bandarban)"
+            placeholder="Search venue, type or district..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             style={{ padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }}
@@ -445,24 +354,36 @@ export default function VenuesPage() {
                   style={{ width: "100%", height: 185, objectFit: "cover", display: "block" }}
                 />
                 <div style={{ padding: 16 }}>
-                  <span
-                    style={{
-                      display: "inline-block",
-                      padding: "5px 10px",
-                      borderRadius: 999,
-                      background: "#eef2ff",
-                      color: "#0f3d6e",
-                      fontSize: 12,
-                      fontWeight: 700,
-                    }}
-                  >
-                    {v.district}
-                  </span>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        padding: "4px 10px",
+                        borderRadius: 999,
+                        background: "#eef2ff",
+                        color: "#0f3d6e",
+                        fontSize: 12,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {v.district}
+                    </span>
+                    <span
+                      style={{
+                        display: "inline-block",
+                        padding: "4px 10px",
+                        borderRadius: 999,
+                        background: "#f3f4f6",
+                        color: "#374151",
+                        fontSize: 11,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {v.type}
+                    </span>
+                  </div>
                   <h2 style={{ margin: "12px 0 6px", fontSize: 19 }}>{v.name}</h2>
-                  <p style={{ margin: "0 0 12px", color: "#4b5563", fontSize: 14 }}>
-                    {v.type}
-                  </p>
-                  <p style={{ margin: "0 0 8px", fontSize: 14 }}>
+                  <p style={{ margin: "0 0 8px", fontSize: 14, color: "#4b5563" }}>
                     Capacity: {v.capacity}
                   </p>
                   <p style={{ margin: 0, color: "#0f3d6e", fontWeight: 700 }}>
