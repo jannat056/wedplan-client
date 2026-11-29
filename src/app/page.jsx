@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { apiRequest } from "@/lib/api";
+import { ALL_VENUES, BANGLADESH_DISTRICTS } from "@/data/venues";
 
 const CATEGORIES = [
   {
     name: "Wedding Venues",
-    subtitle: "Reception halls, banquet & garden venues",
+    subtitle: "Reception halls, banquet & garden venues across 64 districts",
     image:
       "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
   },
@@ -40,62 +40,6 @@ const CATEGORIES = [
     subtitle: "Bridal lehengas, sherwanis, jewelry & rings",
     image:
       "https://images.unsplash.com/photo-1594552072238-b8a33785b261?auto=format&fit=crop&w=800&q=80",
-  },
-];
-
-const EXTRA_OPTIONS = [
-  {
-    title: "Cakes & Desserts",
-    image:
-      "https://images.unsplash.com/photo-1535254973040-607b474cb50d?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    title: "Music & DJs",
-    image:
-      "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    title: "Wedding Planners",
-    image:
-      "https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=600&q=80",
-  },
-  {
-    title: "Invitations & Cards",
-    image:
-      "https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=600&q=80",
-  },
-];
-
-const FALLBACK_SERVICES = [
-  {
-    _id: "demo-venue-1",
-    serviceName: "Royal Garden Banquet & Lawn",
-    category: "Wedding Venues",
-    location: "Gulshan, Dhaka",
-    price: 185000,
-    vendorName: "Noor Heritage Venues",
-    image:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    _id: "demo-photo-2",
-    serviceName: "Golden Hour Bridal & Holud Team",
-    category: "Photography & Videography",
-    location: "Banani, Dhaka",
-    price: 65000,
-    vendorName: "Lens & Vow Studio",
-    image:
-      "https://images.unsplash.com/photo-1511285560929-80b456fea0bc?auto=format&fit=crop&w=800&q=80",
-  },
-  {
-    _id: "demo-decor-3",
-    serviceName: "Marigold & Rose Stage Styling",
-    category: "Decoration & Florist",
-    location: "Uttara, Dhaka",
-    price: 92000,
-    vendorName: "PetalCraft Events",
-    image:
-      "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=800&q=80",
   },
 ];
 
@@ -164,7 +108,7 @@ const styles = {
   },
   heroSection: {
     position: "relative",
-    minHeight: "460px",
+    minHeight: "430px",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -172,23 +116,22 @@ const styles = {
     color: "#ffffff",
     padding: "48px 20px",
     backgroundImage:
-      "linear-gradient(rgba(28, 12, 22, 0.48), rgba(28, 12, 22, 0.56)), url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80')",
+      "linear-gradient(rgba(28, 12, 22, 0.5), rgba(28, 12, 22, 0.58)), url('https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1600&q=80')",
     backgroundSize: "cover",
     backgroundPosition: "center",
   },
   heroContent: {
-    maxWidth: "740px",
+    maxWidth: "760px",
   },
   heroTitle: {
     margin: 0,
-    fontSize: "clamp(32px, 5vw, 54px)",
+    fontSize: "clamp(30px, 5vw, 52px)",
     fontWeight: 800,
     lineHeight: 1.12,
-    textShadow: "0 4px 20px rgba(0, 0, 0, 0.35)",
   },
   heroSub: {
     margin: "14px auto 24px",
-    maxWidth: "560px",
+    maxWidth: "600px",
     fontSize: "16px",
     lineHeight: 1.6,
     color: "#fff4f7",
@@ -202,7 +145,6 @@ const styles = {
     borderRadius: "999px",
     fontWeight: 700,
     fontSize: "14px",
-    boxShadow: "0 10px 24px rgba(230, 73, 128, 0.38)",
   },
   section: {
     maxWidth: "1180px",
@@ -222,14 +164,14 @@ const styles = {
     textAlign: "center",
   },
   sectionSub: {
-    margin: "0 auto 28px",
-    maxWidth: "620px",
+    margin: "0 auto 24px",
+    maxWidth: "660px",
     fontSize: "14px",
     color: "#6a525e",
     textAlign: "center",
   },
-  searchBox: {
-    maxWidth: "760px",
+  filterBar: {
+    maxWidth: "820px",
     margin: "0 auto 28px",
     backgroundColor: "#ffffff",
     border: "1px solid #edd8e0",
@@ -237,9 +179,8 @@ const styles = {
     padding: "14px",
     boxShadow: "0 10px 28px rgba(60, 21, 43, 0.06)",
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))",
     gap: "12px",
-    alignItems: "center",
   },
   input: {
     width: "100%",
@@ -251,32 +192,20 @@ const styles = {
     color: "#241b22",
     backgroundColor: "#fffdfd",
   },
-  searchBtn: {
-    backgroundColor: "#e64980",
-    color: "#ffffff",
-    border: "none",
-    borderRadius: "10px",
-    padding: "11px 18px",
-    fontWeight: 700,
-    fontSize: "14px",
-    cursor: "pointer",
-  },
   grid3: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+    gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
     gap: "20px",
   },
-  grid4: {
-    display: "grid",
-    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-    gap: "18px",
-  },
-  photoCard: {
+  card: {
     backgroundColor: "#ffffff",
     borderRadius: "14px",
     overflow: "hidden",
     border: "1px solid #f0e1e6",
     boxShadow: "0 8px 20px rgba(36, 27, 34, 0.05)",
+    display: "flex",
+    flexDirection: "column",
+    justifyContent: "space-between",
   },
   cardImg: {
     width: "100%",
@@ -298,55 +227,38 @@ const styles = {
     fontSize: "13px",
     color: "#6f5662",
   },
-  seeAllWrap: {
-    textAlign: "center",
-    marginTop: "26px",
-  },
-  seeAllBtn: {
+  bookBtn: {
     display: "inline-block",
-    padding: "10px 22px",
-    borderRadius: "999px",
-    border: "1px solid #d5b6c2",
-    color: "#3c152b",
+    marginTop: "12px",
+    backgroundColor: "#3c152b",
+    color: "#ffffff",
     textDecoration: "none",
+    padding: "8px 14px",
+    borderRadius: "9px",
+    fontSize: "12px",
     fontWeight: 600,
-    fontSize: "13px",
-    backgroundColor: "#ffffff",
-  },
-  footer: {
-    backgroundColor: "#241520",
-    color: "#f6e7ed",
-    padding: "36px 24px",
-    marginTop: "24px",
   },
 };
 
 export default function WedPlanHomePage() {
-  const [selectedCategory, setSelectedCategory] = useState("");
-  const [locationQuery, setLocationQuery] = useState("");
-  const [services, setServices] = useState(FALLBACK_SERVICES);
+  const [selectedDistrict, setSelectedDistrict] = useState("Bogura");
+  const [searchText, setSearchText] = useState("");
+  const [showAllVenues, setShowAllVenues] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    async function loadFeaturedServices() {
-      try {
-        const res = await apiRequest("/api/services");
-        if (active && Array.isArray(res.services) && res.services.length > 0) {
-          setServices(res.services.slice(0, 6));
-        }
-      } catch {
-        // Keep curated showcase cards when backend has no public seed yet
-      }
-    }
-    loadFeaturedServices();
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const filteredCategories = CATEGORIES.filter((cat) =>
-    selectedCategory ? cat.name === selectedCategory : true
-  );
+  const visibleVenues = useMemo(() => {
+    const q = searchText.trim().toLowerCase();
+    const filtered = ALL_VENUES.filter((v) => {
+      const districtMatch =
+        showAllVenues || !selectedDistrict || v.district === selectedDistrict;
+      const textMatch =
+        !q ||
+        v.name.toLowerCase().includes(q) ||
+        v.district.toLowerCase().includes(q) ||
+        v.type.toLowerCase().includes(q);
+      return districtMatch && textMatch;
+    });
+    return showAllVenues ? filtered.slice(0, 24) : filtered;
+  }, [selectedDistrict, searchText, showAllVenues]);
 
   return (
     <div style={styles.page}>
@@ -356,25 +268,22 @@ export default function WedPlanHomePage() {
             wedplan
           </Link>
           <nav style={styles.navLinks}>
+            <a href="#venues-64" style={styles.navLink}>
+              64 Districts Venues ({ALL_VENUES.length})
+            </a>
             <a href="#categories" style={styles.navLink}>
-              Venues & Vendors
-            </a>
-            <a href="#featured" style={styles.navLink}>
-              Featured Services
-            </a>
-            <a href="#why-wedplan" style={styles.navLink}>
-              Why WedPlan
+              Categories
             </a>
             <Link href="/bookings" style={styles.navLink}>
-              Bookings & Payments
+              Bookings &amp; Payments
             </Link>
           </nav>
           <div style={{ display: "flex", gap: "10px" }}>
             <Link href="/bookings" style={styles.pillOutline}>
-              My Bookings
+              Bookings
             </Link>
             <Link href="/bookings" style={styles.pillSolid}>
-              Plan Your Wedding
+              Book Venue
             </Link>
           </div>
         </div>
@@ -382,194 +291,124 @@ export default function WedPlanHomePage() {
 
       <section style={styles.heroSection}>
         <div style={styles.heroContent}>
-          <h1 style={styles.heroTitle}>Your wedding team &amp; everything in between</h1>
+          <h1 style={styles.heroTitle}>
+            Wedding &amp; Reception Venues Across All 64 Districts
+          </h1>
           <p style={styles.heroSub}>
-            Discover wedding venues, photographers, decorators, caterers, and bridal
-            stylists across Bangladesh—all in one place.
+            From Momo Inn, Naz Garden &amp; Korotowa in Bogura to top halls in Dhaka,
+            Chattogram, Sylhet, Rajshahi, and every district of Bangladesh.
           </p>
-          <a href="#categories" style={styles.heroCta}>
-            Explore Wedding Services
+          <a href="#venues-64" style={styles.heroCta}>
+            Explore Venues by District
           </a>
         </div>
       </section>
 
-      <section id="categories" style={styles.section}>
-        <h2 style={styles.sectionHeading}>Build your wedding team</h2>
+      <section id="venues-64" style={styles.section}>
+        <h2 style={styles.sectionHeading}>
+          Wedding &amp; Reception Venues ({ALL_VENUES.length}+ Listed)
+        </h2>
         <p style={styles.sectionSub}>
-          Browse venues and trusted wedding vendors by category and city.
+          Select any of Bangladesh&apos;s 64 districts to see curated wedding &amp;
+          reception venues, or search by venue name.
         </p>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-          }}
-          style={styles.searchBox}
-        >
+        <div style={styles.filterBar}>
           <select
-            value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value)}
+            value={selectedDistrict}
+            onChange={(e) => {
+              setSelectedDistrict(e.target.value);
+              setShowAllVenues(false);
+            }}
             style={styles.input}
           >
-            <option value="">All Categories</option>
-            {CATEGORIES.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
+            <option value="">All 64 Districts</option>
+            {BANGLADESH_DISTRICTS.map((dist) => (
+              <option key={dist} value={dist}>
+                {dist}
               </option>
             ))}
           </select>
 
           <input
             type="text"
-            placeholder="Location (e.g. Dhaka, Bogura, Chattogram)"
-            value={locationQuery}
-            onChange={(e) => setLocationQuery(e.target.value)}
+            placeholder="Search venue (e.g. Momo Inn, Naz Garden, Korotowa)"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
             style={styles.input}
           />
 
-          <button type="submit" style={styles.searchBtn}>
-            Search
+          <button
+            type="button"
+            onClick={() => setShowAllVenues((prev) => !prev)}
+            style={{
+              ...styles.input,
+              backgroundColor: "#fdf3f6",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            {showAllVenues ? "Filter by District" : "Show Multi-District Sample"}
           </button>
-        </form>
+        </div>
 
         <div style={styles.grid3}>
-          {filteredCategories.map((cat) => (
-            <div key={cat.name} style={styles.photoCard}>
-              <img src={cat.image} alt={cat.name} style={styles.cardImg} />
-              <div style={styles.cardBody}>
-                <h3 style={styles.cardTitle}>{cat.name}</h3>
-                <p style={styles.cardMeta}>{cat.subtitle}</p>
+          {visibleVenues.map((venue) => (
+            <div key={venue.id} style={styles.card}>
+              <div>
+                <img src={venue.image} alt={venue.name} style={styles.cardImg} />
+                <div style={styles.cardBody}>
+                  <h3 style={styles.cardTitle}>{venue.name}</h3>
+                  <p style={styles.cardMeta}>
+                    {venue.district} · {venue.type}
+                  </p>
+                  <p style={styles.cardMeta}>Capacity: {venue.capacity}</p>
+                  <p
+                    style={{
+                      margin: "10px 0 0",
+                      fontSize: "14px",
+                      fontWeight: 700,
+                      color: "#3c152b",
+                    }}
+                  >
+                    ৳{Number(venue.price).toLocaleString()}
+                  </p>
+                  <Link
+                    href={`/bookings?venue=${encodeURIComponent(
+                      venue.name
+                    )}&district=${encodeURIComponent(venue.district)}&price=${
+                      venue.price
+                    }`}
+                    style={styles.bookBtn}
+                  >
+                    Request Booking
+                  </Link>
+                </div>
               </div>
             </div>
           ))}
         </div>
-
-        <div style={styles.seeAllWrap}>
-          <Link href="/bookings" style={styles.seeAllBtn}>
-            See all categories &amp; book
-          </Link>
-        </div>
       </section>
 
-      <section style={styles.sectionSoftBg}>
+      <section id="categories" style={styles.sectionSoftBg}>
         <div style={styles.section}>
-          <h2 style={styles.sectionHeading}>More wedding essentials</h2>
+          <h2 style={styles.sectionHeading}>Wedding Service Categories</h2>
           <p style={styles.sectionSub}>
-            Cakes, music, planners, and invitation ideas to complete your celebration.
+            Complete your wedding &amp; reception plan with trusted vendors.
           </p>
-          <div style={styles.grid4}>
-            {EXTRA_OPTIONS.map((item) => (
-              <div key={item.title} style={styles.photoCard}>
-                <img
-                  src={item.image}
-                  alt={item.title}
-                  style={{ ...styles.cardImg, height: "150px" }}
-                />
+          <div style={styles.grid3}>
+            {CATEGORIES.map((cat) => (
+              <div key={cat.name} style={styles.card}>
+                <img src={cat.image} alt={cat.name} style={styles.cardImg} />
                 <div style={styles.cardBody}>
-                  <h3 style={styles.cardTitle}>{item.title}</h3>
+                  <h3 style={styles.cardTitle}>{cat.name}</h3>
+                  <p style={styles.cardMeta}>{cat.subtitle}</p>
                 </div>
               </div>
             ))}
           </div>
         </div>
       </section>
-
-      <section id="featured" style={styles.section}>
-        <h2 style={styles.sectionHeading}>Featured venues &amp; services</h2>
-        <p style={styles.sectionSub}>
-          Popular packages ready for booking requests and status tracking.
-        </p>
-
-        <div style={styles.grid3}>
-          {services.map((srv) => (
-            <div key={srv._id} style={styles.photoCard}>
-              <img
-                src={
-                  (srv.images && srv.images[0]) ||
-                  srv.image ||
-                  FALLBACK_SERVICES[0].image
-                }
-                alt={srv.serviceName}
-                style={styles.cardImg}
-              />
-              <div style={styles.cardBody}>
-                <h3 style={styles.cardTitle}>{srv.serviceName}</h3>
-                <p style={styles.cardMeta}>
-                  {srv.category} · {srv.location}
-                </p>
-                <p
-                  style={{
-                    margin: "10px 0 0",
-                    fontSize: "14px",
-                    fontWeight: 700,
-                    color: "#3c152b",
-                  }}
-                >
-                  ৳{Number(srv.price || 0).toLocaleString()}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section id="why-wedplan" style={styles.sectionSoftBg}>
-        <div style={styles.section}>
-          <h2 style={styles.sectionHeading}>Why choose WedPlan?</h2>
-          <p style={styles.sectionSub}>
-            Designed to keep every wedding detail organized from first inquiry to big day.
-          </p>
-          <div style={styles.grid3}>
-            <div style={styles.photoCard}>
-              <div style={styles.cardBody}>
-                <h3 style={styles.cardTitle}>1. Start with style &amp; budget</h3>
-                <p style={styles.cardMeta}>
-                  Compare venues, decor themes, and packages suited to your event scale.
-                </p>
-              </div>
-            </div>
-            <div style={styles.photoCard}>
-              <div style={styles.cardBody}>
-                <h3 style={styles.cardTitle}>2. Shortlist &amp; request bookings</h3>
-                <p style={styles.cardMeta}>
-                  Send booking requests with event date and notes, and track live status.
-                </p>
-              </div>
-            </div>
-            <div style={styles.photoCard}>
-              <div style={styles.cardBody}>
-                <h3 style={styles.cardTitle}>3. Role-based vendor &amp; admin flow</h3>
-                <p style={styles.cardMeta}>
-                  Vendors manage services and requests while admins oversee platform quality.
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <footer style={styles.footer}>
-        <div
-          style={{
-            maxWidth: "1180px",
-            margin: "0 auto",
-            display: "flex",
-            flexWrap: "wrap",
-            justifyContent: "space-between",
-            gap: "16px",
-            alignItems: "center",
-          }}
-        >
-          <div>
-            <div style={{ fontSize: "20px", fontWeight: 800 }}>wedplan</div>
-            <p style={{ margin: "4px 0 0", fontSize: "13px", color: "#d6bcc7" }}>
-              Wedding Venues, Vendors &amp; Planning Marketplace
-            </p>
-          </div>
-          <div style={{ fontSize: "13px", color: "#d6bcc7" }}>
-            © 2026 WedPlan. All rights reserved.
-          </div>
-        </div>
-      </footer>
     </div>
   );
 }
