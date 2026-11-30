@@ -43,7 +43,7 @@ export default function SignInPage() {
     return "/dashboard/customer";
   };
 
-  // 1. Standard Email & Password Login
+  // 1. Email & Password Sign In
   const handleLogin = async (e) => {
     e.preventDefault();
     setError("");
@@ -73,17 +73,16 @@ export default function SignInPage() {
       }
 
       setMessage("Signed in successfully! Redirecting...");
-      const destination = redirectByRole(user?.role);
-      router.push(destination);
+      router.push(redirectByRole(user?.role));
       router.refresh();
-    } catch (err) {
+    } catch {
       setError("Something went wrong while signing in. Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  // 2. Google Login
+  // 2. Google Sign In
   const handleGoogleLogin = async () => {
     setError("");
     setMessage("");
@@ -99,7 +98,7 @@ export default function SignInPage() {
         setError(googleError.message || "Google sign-in is not configured yet.");
         setLoading(false);
       }
-    } catch (err) {
+    } catch {
       setError("Could not start Google sign-in.");
       setLoading(false);
     }
@@ -113,8 +112,9 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      const { error: otpError } = await emailOtp.forgetPassword({
+      const { error: otpError } = await emailOtp.sendVerificationOtp({
         email: resetEmail.trim(),
+        type: "forget-password",
       });
 
       if (otpError) {
@@ -125,7 +125,7 @@ export default function SignInPage() {
 
       setMessage(`We sent a 6-digit security code to ${resetEmail.trim()}`);
       setView("forgot-reset");
-    } catch (err) {
+    } catch {
       setError("Failed to send reset code. Please try again.");
     } finally {
       setLoading(false);
@@ -139,8 +139,9 @@ export default function SignInPage() {
     setResending(true);
 
     try {
-      const { error: resendError } = await emailOtp.forgetPassword({
+      const { error: resendError } = await emailOtp.sendVerificationOtp({
         email: resetEmail.trim(),
+        type: "forget-password",
       });
 
       if (resendError) {
@@ -148,7 +149,7 @@ export default function SignInPage() {
       } else {
         setMessage("A new 6-digit reset code has been sent to your email.");
       }
-    } catch (err) {
+    } catch {
       setError("Failed to resend code.");
     } finally {
       setResending(false);
@@ -191,7 +192,7 @@ export default function SignInPage() {
       setResetOtp("");
       setNewPassword("");
       setView("login");
-    } catch (err) {
+    } catch {
       setError("Could not reset password. Please try again.");
     } finally {
       setLoading(false);
@@ -225,7 +226,7 @@ export default function SignInPage() {
           </div>
         )}
 
-        {/* VIEW 1: Facebook-style Login */}
+        {/* VIEW 1: Login */}
         {view === "login" && (
           <>
             <form onSubmit={handleLogin} className="space-y-4">
