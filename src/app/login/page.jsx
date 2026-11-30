@@ -3,131 +3,177 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { authClient, signIn } from "@/lib/auth-client";
 
-export default function LoginPage() {
+export default function SignInPage() {
   const router = useRouter();
-  const [mode, setMode] = useState("login"); // "login" | "forgot"
-  const [identifier, setIdentifier] = useState("");
-  const [password, setPassword] = useState("");
-  const [otpSent, setOtpSent] = useState(false);
-  const [otpCode, setOtpCode] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [msg, setMsg] = useState("");
-  const [err, setErr] = useState("");
 
-  const handleLogin = (e) => {
-    e.preventDefault();
-    setErr("");
-    if (!identifier.trim() || !password.trim()) {
-      setErr("Please enter your email or phone number and password.");
-      return;
-    }
-    localStorage.setItem(
-      "wedplan_user",
-      JSON.stringify({ identifier: identifier.trim(), loggedIn: true })
-    );
-    setMsg("Logged in successfully! Redirecting...");
-    setTimeout(() => router.push("/venues"), 600);
+  const [formData, setFormData] = useState({
+    email: "",
+    password: "",
+  });
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const handleChange = (e) => {
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const handleGoogleLogin = () => {
-    setErr("");
-    localStorage.setItem(
-      "wedplan_user",
-      JSON.stringify({ identifier: "Google Account", loggedIn: true })
-    );
-    setMsg("Signed in with Google! Redirecting...");
-    setTimeout(() => router.push("/venues"), 600);
+  const redirectByRole = (role) => {
+    const normalized = (role || "Customer").toLowerCase();
+    if (normalized === "admin") return "/dashboard/admin";
+    if (normalized === "vendor") return "/dashboard/vendor";
+    return "/dashboard/customer";
   };
 
-  const handleSendOtp = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
-    setErr("");
-    if (!identifier.trim()) {
-      setErr("Enter your email or phone number to receive an OTP.");
-      return;
+    setError("");
+    setMessage("");
+    setLoading(true);
+
+    try {
+      const { error: signInError } = await signIn.email({
+        email: formData.email.trim(),
+        password: formData.password,
+      });
+
+      if (signInError) {
+        setError(signInError.message || "Invalid email or password.");
+        setLoading(false);
+        return;
+      }
+
+      // Fetch active session to inspect role & blocked status
+      const { data: sessionData } = await authClient.getSession();
+      const user = sessionData?.user;
+
+      if (user?.isBlocked) {
+        await authClient.signOut();
+        setError("Your account has been blocked. Please contact support.");
+        setLoading(false);
+        return;
+      }
+
+      setMessage("Signed in successfully! Redirecting...");
+      const destination = redirectByRole(user?.role);
+      router.push(destination);
+      router.refresh();
+    } catch (err) {
+      setError("Something went wrong while signing in. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setOtpSent(true);
-    setMsg(`OTP sent to ${identifier.trim()} (Demo OTP: 482910). Enter OTP & new password below.`);
   };
 
-  const handleResetPassword = (e) => {
-    e.preventDefault();
-    setErr("");
-    if (!otpCode.trim() || newPassword.length < 6) {
-      setErr("Enter the OTP code and a new password (minimum 6 characters).");
-      return;
+  const handleGoogleLogin = async () => {
+    setError("");
+    setMessage("");
+    setLoading(true);
+
+    try {
+      const { error: googleError } = await signIn.social({
+        provider: "google",
+        callbackURL: "/dashboard",
+      });
+
+      if (googleError) {
+        setError(googleError.message || "Google sign-in is not configured yet.");
+        setLoading(false);
+      }
+    } catch (err) {
+      setError("Could not start Google sign-in.");
+      setLoading(false);
     }
-    setMsg("OTP verified! Your password has been updated. You can log in now.");
-    setMode("login");
-    setOtpSent(false);
-    setPassword("");
   };
 
   return (
-    <main style={{ minHeight: "100vh", background: "#f8fafc", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
-      <div style={{ width: "100%", maxWidth: 450, background: "#fff", border: "1px solid #e5e7eb", borderRadius: 18, padding: 28, boxShadow: "0 14px 34px rgba(15, 61, 110, 0.08)" }}>
-        <Link href="/" style={{ fontSize: 12, fontWeight: 700, color: "#0f3d6e", textDecoration: "none" }}>← Back to WedPlan</Link>
+    <div className="min-h-screen bg-rose-50/60 flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-rose-100 p-7">
+        <div className="text-center mb-6">
+          <Link href="/" className="text-3xl font-bold text-rose-700 tracking-tight">
+            WedPlan
+          </Link>
+          <p className="text-sm text-gray-500 mt-1">
+            Welcome back! Sign in to manage your wedding plans.
+          </p>
+        </div>
 
-        {mode === "login" ? (
-          <>
-            <h1 style={{ margin: "10px 0 4px", fontSize: 26, fontWeight: 800 }}>Log in to WedPlan</h1>
-            <p style={{ margin: "0 0 18px", fontSize: 13, color: "#6b7280" }}>Use your email or phone number with password, or continue with Google.</p>
-
-            <form onSubmit={handleLogin} style={{ display: "grid", gap: 12 }}>
-              <input type="text" placeholder="Email or Phone Number" value={identifier} onChange={(e) => setIdentifier(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }} />
-              <input type="password" placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }} />
-
-              <div style={{ textAlign: "right" }}>
-                <button type="button" onClick={() => { setMode("forgot"); setErr(""); setMsg(""); }} style={{ background: "none", border: "none", color: "#0f3d6e", fontWeight: 700, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>
-                  Forgot password?
-                </button>
-              </div>
-
-              <button type="submit" style={{ width: "100%", padding: 12, borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                Log in
-              </button>
-            </form>
-
-            <button type="button" onClick={handleGoogleLogin} style={{ width: "100%", marginTop: 10, padding: 11, borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", color: "#111827", fontWeight: 700, cursor: "pointer" }}>
-              Continue with Google
-            </button>
-          </>
-        ) : (
-          <>
-            <h1 style={{ margin: "10px 0 4px", fontSize: 24, fontWeight: 800 }}>Reset Password via OTP</h1>
-            <p style={{ margin: "0 0 16px", fontSize: 13, color: "#6b7280" }}>Verify with OTP sent to your email or phone number and add a new password.</p>
-
-            <form onSubmit={handleSendOtp} style={{ display: "grid", gap: 10 }}>
-              <input type="text" placeholder="Email or Phone Number" value={identifier} onChange={(e) => setIdentifier(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }} />
-              <button type="submit" style={{ width: "100%", padding: 10, borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                Send OTP
-              </button>
-            </form>
-
-            {otpSent && (
-              <form onSubmit={handleResetPassword} style={{ display: "grid", gap: 10, marginTop: 14, paddingTop: 14, borderTop: "1px solid #e5e7eb" }}>
-                <input type="text" placeholder="Enter 6-digit OTP" value={otpCode} onChange={(e) => setOtpCode(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }} />
-                <input type="password" placeholder="New Password (min 6 chars)" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }} />
-                <button type="submit" style={{ width: "100%", padding: 11, borderRadius: 10, border: "none", background: "#065f46", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
-                  Verify OTP &amp; Save Password
-                </button>
-              </form>
-            )}
-
-            <button type="button" onClick={() => { setMode("login"); setErr(""); setMsg(""); }} style={{ marginTop: 12, background: "none", border: "none", color: "#4b5563", fontWeight: 600, fontSize: 12, cursor: "pointer", textDecoration: "underline" }}>
-              ← Back to Log in
-            </button>
-          </>
+        {error && (
+          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-sm text-red-700">
+            {error}
+          </div>
         )}
 
-        {err && <p style={{ margin: "12px 0 0", fontSize: 13, color: "#b91c1c", fontWeight: 600 }}>{err}</p>}
-        {msg && <p style={{ margin: "12px 0 0", fontSize: 13, color: "#065f46", fontWeight: 600 }}>{msg}</p>}
+        {message && (
+          <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-700">
+            {message}
+          </div>
+        )}
 
-        <p style={{ margin: "16px 0 0", fontSize: 13, color: "#4b5563", textAlign: "center" }}>
-          New to WedPlan? <Link href="/signup" style={{ color: "#0f3d6e", fontWeight: 700 }}>Get started</Link>
+        <form onSubmit={handleLogin} className="space-y-4">
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+              Email Address
+            </label>
+            <input
+              type="email"
+              name="email"
+              required
+              value={formData.email}
+              onChange={handleChange}
+              placeholder="you@example.com"
+              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+              Password
+            </label>
+            <input
+              type="password"
+              name="password"
+              required
+              value={formData.password}
+              onChange={handleChange}
+              placeholder="Enter your password"
+              className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-lg bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 transition disabled:opacity-60 cursor-pointer"
+          >
+            {loading ? "Signing In..." : "Sign In"}
+          </button>
+        </form>
+
+        <div className="my-5 flex items-center gap-3">
+          <div className="h-px flex-1 bg-gray-200" />
+          <span className="text-xs text-gray-400 uppercase">or</span>
+          <div className="h-px flex-1 bg-gray-200" />
+        </div>
+
+        <button
+          type="button"
+          onClick={handleGoogleLogin}
+          disabled={loading}
+          className="w-full rounded-lg border border-gray-300 bg-white py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 transition disabled:opacity-60 cursor-pointer"
+        >
+          Continue with Google
+        </button>
+
+        <p className="text-center text-sm text-gray-600 mt-5">
+          Don’t have an account?{" "}
+          <Link href="/signup" className="font-semibold text-rose-600 hover:underline">
+            Sign Up
+          </Link>
         </p>
       </div>
-    </main>
+    </div>
   );
 }
