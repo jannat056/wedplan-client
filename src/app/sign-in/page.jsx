@@ -89,19 +89,32 @@ export default function SignInPage() {
     setLoading(true);
 
     try {
-      const { error: googleError } = await signIn.social({
+      const res = await signIn.social({
         provider: "google",
         callbackURL: "/dashboard",
       });
 
-      if (googleError) {
-        setError(googleError.message || "Google sign-in is not configured yet.");
-        setLoading(false);
+      if (res?.error) {
+        setError(
+          res.error.message ||
+            "Google sign-in is not configured yet. Please sign in with email and password."
+        );
       }
     } catch {
-      setError("Could not start Google sign-in.");
+      setError(
+        "Google sign-in is not configured yet. Please sign in with email and password."
+      );
+    } finally {
       setLoading(false);
     }
+  };
+
+  // Open Forgot Password View
+  const openForgotPassword = () => {
+    setError("");
+    setMessage("");
+    setResetEmail(formData.email || "");
+    setView("forgot-email");
   };
 
   // 3. Send Password Reset OTP via Resend
@@ -109,16 +122,21 @@ export default function SignInPage() {
     e.preventDefault();
     setError("");
     setMessage("");
-    setLoading(true);
 
+    if (!resetEmail.trim()) {
+      setError("Please enter your email address.");
+      return;
+    }
+
+    setLoading(true);
     try {
-      const { error: otpError } = await emailOtp.sendVerificationOtp({
+      const res = await emailOtp.sendVerificationOtp({
         email: resetEmail.trim(),
         type: "forget-password",
       });
 
-      if (otpError) {
-        setError(otpError.message || "Could not send password reset code.");
+      if (res?.error) {
+        setError(res.error.message || "Could not send password reset code.");
         setLoading(false);
         return;
       }
@@ -139,13 +157,13 @@ export default function SignInPage() {
     setResending(true);
 
     try {
-      const { error: resendError } = await emailOtp.sendVerificationOtp({
+      const res = await emailOtp.sendVerificationOtp({
         email: resetEmail.trim(),
         type: "forget-password",
       });
 
-      if (resendError) {
-        setError(resendError.message || "Could not resend OTP.");
+      if (res?.error) {
+        setError(res.error.message || "Could not resend OTP.");
       } else {
         setMessage("A new 6-digit reset code has been sent to your email.");
       }
@@ -175,14 +193,14 @@ export default function SignInPage() {
 
     setLoading(true);
     try {
-      const { error: resetError } = await emailOtp.resetPassword({
+      const res = await emailOtp.resetPassword({
         email: resetEmail.trim(),
         otp: resetOtp.trim(),
         password: newPassword,
       });
 
-      if (resetError) {
-        setError(resetError.message || "Invalid or expired OTP code.");
+      if (res?.error) {
+        setError(res.error.message || "Invalid or expired OTP code.");
         setLoading(false);
         return;
       }
@@ -267,22 +285,18 @@ export default function SignInPage() {
               >
                 {loading ? "Logging In..." : "Log In"}
               </button>
-
-              <div className="text-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setError("");
-                    setMessage("");
-                    setResetEmail(formData.email);
-                    setView("forgot-email");
-                  }}
-                  className="text-sm font-medium text-rose-600 hover:underline cursor-pointer"
-                >
-                  Forgotten password?
-                </button>
-              </div>
             </form>
+
+            {/* Outside form so it always triggers cleanly */}
+            <div className="mt-3 text-center">
+              <button
+                type="button"
+                onClick={openForgotPassword}
+                className="text-sm font-medium text-rose-600 hover:underline cursor-pointer"
+              >
+                Forgotten password?
+              </button>
+            </div>
 
             <div className="my-5 flex items-center gap-3">
               <div className="h-px flex-1 bg-gray-200" />
