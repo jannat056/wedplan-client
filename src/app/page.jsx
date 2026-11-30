@@ -42,7 +42,7 @@ const CIRCLE_CATEGORIES = [
   { label: "Wedding Fashion", icon: "👗", href: "/categories" },
   { label: "Bookings", icon: "📅", href: "/bookings" },
   { label: "Payments", icon: "💳", href: "/bookings" },
-  { label: "Log in", icon: "🔐", href: "/login" },
+  { label: "Log in", icon: "🔐", href: "/sign-in" },
   { label: "Get started", icon: "🚀", href: "/signup" },
 ];
 
@@ -197,7 +197,6 @@ const styles = {
     padding: "48px 24px 30px",
   },
 };
-
 export default function WedPlanHomePage() {
   return (
     <div style={styles.page}>
@@ -226,7 +225,7 @@ export default function WedPlanHomePage() {
           <div style={styles.rightAuth}>
             <span>
               Already have an account?{" "}
-              <Link href="/login" style={styles.loginLink}>
+              <Link href="/sign-in" style={styles.loginLink}>
                 Log in
               </Link>
             </span>
@@ -293,7 +292,6 @@ export default function WedPlanHomePage() {
           ))}
         </div>
       </div>
-
       <section style={styles.section}>
         <h2 style={{ margin: "0 0 8px", fontSize: 28, fontWeight: 800 }}>Explore wedding sections</h2>
         <p style={{ margin: "0 0 26px", fontSize: 14, color: "#6b7280" }}>Click any button below to jump directly to its page.</p>
@@ -356,7 +354,7 @@ export default function WedPlanHomePage() {
           <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
             <strong style={{ color: "#fff" }}>Account &amp; Booking</strong>
             <Link href="/signup" style={{ color: "#cbd5e1", textDecoration: "none" }}>Get started (Sign Up)</Link>
-            <Link href="/login" style={{ color: "#cbd5e1", textDecoration: "none" }}>Log in &amp; OTP Reset</Link>
+            <Link href="/sign-in" style={{ color: "#cbd5e1", textDecoration: "none" }}>Log in &amp; OTP Reset</Link>
             <Link href="/bookings" style={{ color: "#cbd5e1", textDecoration: "none" }}>Bookings &amp; Payments</Link>
           </div>
         </div>
