@@ -13,8 +13,7 @@ if (!globalForMongo._wedplanMongoClient) {
   globalForMongo._wedplanMongoClient = client;
 }
 
-const dbName = process.env.MONGODB_DB_NAME || "wedplan_db";
-const db = client.db(dbName);
+const db = client.db(process.env.MONGODB_DB_NAME || "wedplan_db");
 
 export const auth = betterAuth({
   database: mongodbAdapter(db),
@@ -24,12 +23,6 @@ export const auth = betterAuth({
     enabled: true,
     minPasswordLength: 6,
     maxPasswordLength: 128,
-  },
-  socialProviders: {
-    google: {
-      clientId: process.env.GOOGLE_CLIENT_ID || "",
-      clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
-    },
   },
   user: {
     additionalFields: {
