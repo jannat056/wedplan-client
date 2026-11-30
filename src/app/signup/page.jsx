@@ -265,7 +265,7 @@ export default function SignUpPage() {
             </p>
           </form>
         ) : (
-          /* Facebook-style OTP Verification Box */
+          /* OTP Verification Box */
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <p className="text-sm text-gray-600">
               Let us know that this email address belongs to you. Enter the 6-digit code sent to{" "}
