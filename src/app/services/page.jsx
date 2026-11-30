@@ -1,47 +1,146 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   WEDPLAN_SERVICES,
   SERVICE_CATEGORIES,
   SERVICE_LOCATIONS,
 } from "@/data/services";
 
+function normalizeServiceList(rawItems) {
+  if (!Array.isArray(rawItems)) return [];
+  return rawItems
+    .filter((item) => {
+      const statusOk =
+        String(item.status || "").toLowerCase() === "approved";
+      const activeOk =
+        item.active !== false &&
+        item.isActive !== false &&
+        item.isAvailable !== false;
+      return statusOk && activeOk;
+    })
+    .map((item, idx) => ({
+      id: item._id || item.id || `srv-${idx}`,
+      serviceName: item.serviceName || item.name || "Wedding Service",
+      category: item.category || "Wedding Venues",
+      location: item.location || item.district || "Bangladesh",
+      price: Number(item.price || 0),
+      vendorName:
+        item.vendorName ||
+        item.businessName ||
+        item.vendor?.name ||
+        "WedPlan Vendor",
+      images: Array.isArray(item.images) && item.images.length > 0
+        ? item.images
+        : [
+            item.image ||
+              "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1000&q=80",
+          ],
+    }));
+}
+
 export default function BrowseServicesPage() {
+  const router = useRouter();
+  const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("All Categories");
   const [location, setLocation] = useState("All Locations");
   const [sortOrder, setSortOrder] = useState("asc"); // "asc" | "desc"
-
   useEffect(() => {
-    const timer = setTimeout(() => setLoading(false), 250);
-    return () => clearTimeout(timer);
+    let active = true;
+
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const queryCat = params.get("category");
+      if (queryCat && SERVICE_CATEGORIES.includes(queryCat)) {
+        setCategory(queryCat);
+      }
+    }
+
+    async function checkAuth() {
+      try {
+        const res = await fetch("/api/auth/get-session", { cache: "no-store" });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active) {
+          setIsAuthenticated(Boolean(data?.user));
+        }
+      } catch {
+        if (active) setIsAuthenticated(false);
+      }
+    }
+
+    async function fetchServices() {
+      setLoading(true);
+      const fallbackApproved = normalizeServiceList(WEDPLAN_SERVICES);
+
+      try {
+        const res = await fetch("/api/services?status=approved&active=true", {
+          cache: "no-store",
+        });
+        if (!res.ok) throw new Error("Failed to fetch /api/services");
+        const data = await res.json();
+        const rawList = Array.isArray(data) ? data : data.services || [];
+        const normalizedApi = normalizeServiceList(rawList);
+
+        if (active) {
+          setServices(normalizedApi.length > 0 ? normalizedApi : fallbackApproved);
+        }
+      } catch {
+        if (active) {
+          setServices(fallbackApproved);
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    checkAuth();
+    fetchServices();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   const visibleServices = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    const filtered = WEDPLAN_SERVICES.filter((item) => {
-      if (item.status !== "Approved" || !item.active) return false;
+    const filtered = services.filter((item) => {
       const okSearch =
         !q ||
         item.serviceName.toLowerCase().includes(q) ||
         item.vendorName.toLowerCase().includes(q) ||
-        item.location.toLowerCase().includes(q);
+        item.location.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
+
       const okCategory =
         category === "All Categories" || item.category === category;
+
       const okLocation =
         location === "All Locations" || item.location === location;
+
       return okSearch && okCategory && okLocation;
     });
 
     return [...filtered].sort((a, b) =>
       sortOrder === "asc" ? a.price - b.price : b.price - a.price
     );
-  }, [search, category, location, sortOrder]);
+  }, [services, search, category, location, sortOrder]);
 
+  function handleViewDetails(serviceId) {
+    const targetPath = `/services/${serviceId}`;
+    if (!isAuthenticated) {
+      router.push(`/sign-in?callbackUrl=${encodeURIComponent(targetPath)}`);
+      return;
+    }
+    router.push(targetPath);
+  }
   return (
     <main
       style={{
@@ -120,13 +219,21 @@ export default function BrowseServicesPage() {
             placeholder="Search service or vendor name..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }}
+            style={{
+              padding: 11,
+              borderRadius: 10,
+              border: "1px solid #d1d5db",
+            }}
           />
 
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value)}
-            style={{ padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }}
+            style={{
+              padding: 11,
+              borderRadius: 10,
+              border: "1px solid #d1d5db",
+            }}
           >
             {SERVICE_CATEGORIES.map((c) => (
               <option key={c} value={c}>
@@ -138,7 +245,11 @@ export default function BrowseServicesPage() {
           <select
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            style={{ padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }}
+            style={{
+              padding: 11,
+              borderRadius: 10,
+              border: "1px solid #d1d5db",
+            }}
           >
             {SERVICE_LOCATIONS.map((loc) => (
               <option key={loc} value={loc}>
@@ -150,13 +261,16 @@ export default function BrowseServicesPage() {
           <select
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
-            style={{ padding: 11, borderRadius: 10, border: "1px solid #d1d5db" }}
+            style={{
+              padding: 11,
+              borderRadius: 10,
+              border: "1px solid #d1d5db",
+            }}
           >
             <option value="asc">Price: Low to High (Ascending)</option>
             <option value="desc">Price: High to Low (Descending)</option>
           </select>
         </div>
-
         {loading ? (
           <div
             style={{
@@ -241,7 +355,14 @@ export default function BrowseServicesPage() {
                     }}
                   />
                   <div style={{ padding: 16 }}>
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+                    <div
+                      style={{
+                        display: "flex",
+                        flexWrap: "wrap",
+                        gap: 6,
+                        marginBottom: 8,
+                      }}
+                    >
                       <span
                         style={{
                           padding: "3px 9px",
@@ -268,10 +389,22 @@ export default function BrowseServicesPage() {
                       </span>
                     </div>
 
-                    <h2 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 700 }}>
+                    <h2
+                      style={{
+                        margin: "0 0 6px",
+                        fontSize: 18,
+                        fontWeight: 700,
+                      }}
+                    >
                       {item.serviceName}
                     </h2>
-                    <p style={{ margin: "0 0 6px", fontSize: 13, color: "#4b5563" }}>
+                    <p
+                      style={{
+                        margin: "0 0 6px",
+                        fontSize: 13,
+                        color: "#4b5563",
+                      }}
+                    >
                       Vendor: <strong>{item.vendorName}</strong>
                     </p>
                     <p
@@ -288,21 +421,23 @@ export default function BrowseServicesPage() {
                 </div>
 
                 <div style={{ padding: "0 16px 16px" }}>
-                  <Link
-                    href={`/services/${item.id}`}
+                  <button
+                    type="button"
+                    onClick={() => handleViewDetails(item.id)}
                     style={{
                       display: "inline-block",
+                      border: "none",
                       background: "#0f3d6e",
                       color: "#fff",
-                      textDecoration: "none",
                       padding: "9px 16px",
                       borderRadius: 999,
                       fontSize: 13,
                       fontWeight: 700,
+                      cursor: "pointer",
                     }}
                   >
                     View Details
-                  </Link>
+                  </button>
                 </div>
               </div>
             ))}
