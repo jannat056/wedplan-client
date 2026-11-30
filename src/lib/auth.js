@@ -55,6 +55,8 @@ export const auth = betterAuth({
       expiresIn: 300,
       sendVerificationOnSignUp: true,
       async sendVerificationOTP({ email, otp, type }) {
+        console.log(`[WedPlan OTP] Email: ${email} | Type: ${type} | OTP: ${otp}`);
+
         const subject =
           type === "email-verification"
             ? "Verify your WedPlan account"
