@@ -3,254 +3,317 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-
-function validatePassword(pw) {
-  if (pw.length < 6) return "Password must be at least 6 characters long.";
-  if (!/[A-Z]/.test(pw)) return "Password must contain at least one uppercase letter.";
-  if (!/[a-z]/.test(pw)) return "Password must contain at least one lowercase letter.";
-  return "";
-}
-
-async function uploadToImgBB(file) {
-  const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
-  if (!apiKey) {
-    return URL.createObjectURL(file);
-  }
-  const formData = new FormData();
-  formData.append("image", file);
-  const res = await fetch(`https://api.imgbb.com/1/upload?key=${apiKey}`, {
-    method: "POST",
-    body: formData,
-  });
-  const data = await res.json();
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error?.message || "ImgBB image upload failed.");
-  }
-  return data.data.url;
-}
+import { signUp, emailOtp } from "@/lib/auth-client";
 
 export default function SignUpPage() {
   const router = useRouter();
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [role, setRole] = useState("Customer"); // Only Customer or Vendor via public signup
-  const [imageUrl, setImageUrl] = useState("");
-  const [uploading, setUploading] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
-  const [successMsg, setSuccessMsg] = useState("");
 
-  const handleFileChange = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setErrorMsg("");
-    setUploading(true);
-    try {
-      const uploadedUrl = await uploadToImgBB(file);
-      setImageUrl(uploadedUrl);
-      setSuccessMsg("Profile image uploaded.");
-    } catch (err) {
-      setErrorMsg(err.message || "Failed to upload image.");
-    } finally {
-      setUploading(false);
-    }
+  const [step, setStep] = useState("register"); // "register" | "verify"
+  const [formData, setFormData] = useState({
+    name: "",
+    email: "",
+    password: "",
+    role: "Customer",
+    image: "",
+  });
+
+  const [otp, setOtp] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [resending, setResending] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const handleChange = (e) => {
+    setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const redirectByRole = (targetRole) => {
-    if (targetRole === "Vendor") return "/dashboard/vendor";
-    return "/dashboard/customer";
+  const validatePassword = (pwd) => {
+    if (pwd.length < 6) return "Password must be at least 6 characters.";
+    if (!/[A-Z]/.test(pwd)) return "Password must contain at least one uppercase letter.";
+    if (!/[a-z]/.test(pwd)) return "Password must contain at least one lowercase letter.";
+    return "";
   };
 
-  const handleGoogleSignUp = () => {
-    setErrorMsg("");
-    const chosenRole = role === "Vendor" ? "Vendor" : "Customer";
-    const userObj = {
-      name: fullName.trim() || "Google Member",
-      email: email.trim() || "member@google.example",
-      role: chosenRole,
-      subscriptionPlan: chosenRole === "Vendor" ? "Free" : undefined,
-      image: imageUrl,
-      provider: "google",
-      loggedIn: true,
-    };
-    localStorage.setItem("wedplan_user", JSON.stringify(userObj));
-    setSuccessMsg(`Signed up with Google as ${chosenRole}! Redirecting...`);
-    setTimeout(() => router.push(redirectByRole(chosenRole)), 600);
-  };
-
-  const handleSubmit = (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
-    setErrorMsg("");
-    setSuccessMsg("");
+    setError("");
+    setMessage("");
 
-    if (!fullName.trim() || !email.trim() || !password) {
-      setErrorMsg("Full name, email, and password are required.");
+    const pwdError = validatePassword(formData.password);
+    if (pwdError) {
+      setError(pwdError);
       return;
     }
 
-    const pwError = validatePassword(password);
-    if (pwError) {
-      setErrorMsg(pwError);
+    setLoading(true);
+    try {
+      const { error: signUpError } = await signUp.email({
+        name: formData.name.trim(),
+        email: formData.email.trim(),
+        password: formData.password,
+        role: formData.role,
+        image: formData.image.trim() || undefined,
+      });
+
+      if (signUpError) {
+        setError(signUpError.message || "Registration failed. Please try again.");
+        setLoading(false);
+        return;
+      }
+
+      setMessage(`We sent a 6-digit verification code to ${formData.email}`);
+      setStep("verify");
+    } catch (err) {
+      setError("Something went wrong while creating your account.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleVerifyOtp = async (e) => {
+    e.preventDefault();
+    setError("");
+    setMessage("");
+
+    if (otp.trim().length !== 6) {
+      setError("Please enter the 6-digit verification code.");
       return;
     }
 
-    const safeRole = role === "Vendor" ? "Vendor" : "Customer";
-    setSubmitting(true);
+    setLoading(true);
+    try {
+      const { error: verifyError } = await emailOtp.verifyEmail({
+        email: formData.email.trim(),
+        otp: otp.trim(),
+      });
+
+      if (verifyError) {
+        setError(verifyError.message || "Invalid or expired OTP code.");
+        setLoading(false);
+        return;
+      }
+
+      setMessage("Email verified! Redirecting to your dashboard...");
+      const target =
+        formData.role === "Vendor" ? "/dashboard/vendor" : "/dashboard/customer";
+      router.push(target);
+      router.refresh();
+    } catch (err) {
+      setError("Verification failed. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleResendOtp = async () => {
+    setError("");
+    setMessage("");
+    setResending(true);
 
     try {
-      const userObj = {
-        name: fullName.trim(),
-        email: email.trim(),
-        role: safeRole,
-        subscriptionPlan: safeRole === "Vendor" ? "Free" : undefined,
-        image: imageUrl,
-        provider: "credentials",
-        loggedIn: true,
-      };
-      localStorage.setItem("wedplan_user", JSON.stringify(userObj));
-      setSuccessMsg(`Account created for ${safeRole}! Redirecting to dashboard...`);
-      setTimeout(() => router.push(redirectByRole(safeRole)), 600);
-    } catch {
-      setErrorMsg("Could not complete registration.");
+      const { error: resendError } = await emailOtp.sendVerificationOtp({
+        email: formData.email.trim(),
+        type: "email-verification",
+      });
+
+      if (resendError) {
+        setError(resendError.message || "Could not resend OTP.");
+      } else {
+        setMessage("A new 6-digit code has been sent to your email.");
+      }
+    } catch (err) {
+      setError("Failed to resend verification code.");
     } finally {
-      setSubmitting(false);
+      setResending(false);
     }
   };
 
   return (
-    <main
-      style={{
-        minHeight: "100vh",
-        background: "#f8fafc",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-        fontFamily: "'Segoe UI', system-ui, sans-serif",
-      }}
-    >
-      <div
-        style={{
-          width: "100%",
-          maxWidth: 470,
-          background: "#fff",
-          border: "1px solid #e5e7eb",
-          borderRadius: 18,
-          padding: 28,
-          boxShadow: "0 14px 34px rgba(15, 61, 110, 0.08)",
-        }}
-      >
-        <Link href="/" style={{ fontSize: 12, fontWeight: 700, color: "#0f3d6e", textDecoration: "none" }}>
-          ← Back to WedPlan
-        </Link>
-        <h1 style={{ margin: "10px 0 4px", fontSize: 26, fontWeight: 800 }}>Sign Up</h1>
-        <p style={{ margin: "0 0 18px", fontSize: 13, color: "#6b7280" }}>
-          Create a Customer or Vendor account on WedPlan.
-        </p>
-
-        <form onSubmit={handleSubmit} style={{ display: "grid", gap: 12 }}>
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>Full Name</label>
-            <input
-              type="text"
-              placeholder="Your full name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 4 }}
-            />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>Email</label>
-            <input
-              type="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 4 }}
-            />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>
-              Password (min 6 chars, 1 uppercase, 1 lowercase)
-            </label>
-            <input
-              type="password"
-              placeholder="e.g. WedPlan2026"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 4 }}
-            />
-          </div>
-
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>Account Role</label>
-            <select
-              value={role}
-              onChange={(e) => setRole(e.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", padding: 11, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 4 }}
-            >
-              <option value="Customer">Customer</option>
-              <option value="Vendor">Vendor</option>
-            </select>
-          </div>
-
-          <div>
-            <label style={{ fontSize: 12, fontWeight: 700 }}>
-              Profile Image (Optional — ImgBB Upload)
-            </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleFileChange}
-              style={{ width: "100%", boxSizing: "border-box", padding: 8, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 4, fontSize: 12 }}
-            />
-            {uploading && <p style={{ margin: "4px 0 0", fontSize: 12, color: "#0f3d6e" }}>Uploading image...</p>}
-            {imageUrl && (
-              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
-                <img src={imageUrl} alt="Preview" style={{ width: 42, height: 42, borderRadius: "50%", objectFit: "cover" }} />
-                <span style={{ fontSize: 11, color: "#4b5563", wordBreak: "break-all" }}>Image ready</span>
-              </div>
-            )}
-          </div>
-
-          <button
-            type="submit"
-            disabled={submitting || uploading}
-            style={{ width: "100%", padding: 12, borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer", marginTop: 4 }}
-          >
-            {submitting ? "Creating Account..." : "Create Account"}
-          </button>
-        </form>
-
-        <button
-          type="button"
-          onClick={handleGoogleSignUp}
-          style={{ width: "100%", marginTop: 10, padding: 11, borderRadius: 10, border: "1px solid #d1d5db", background: "#fff", color: "#111827", fontWeight: 700, cursor: "pointer" }}
-        >
-          Continue with Google
-        </button>
-
-        {errorMsg && (
-          <p style={{ margin: "12px 0 0", fontSize: 13, color: "#b91c1c", fontWeight: 600 }}>
-            {errorMsg}
-          </p>
-        )}
-        {successMsg && (
-          <p style={{ margin: "12px 0 0", fontSize: 13, color: "#065f46", fontWeight: 600 }}>
-            {successMsg}
-          </p>
-        )}
-
-        <p style={{ margin: "16px 0 0", fontSize: 13, color: "#4b5563", textAlign: "center" }}>
-          Already registered?{" "}
-          <Link href="/login" style={{ color: "#0f3d6e", fontWeight: 700 }}>
-            Sign In
+    <div className="min-h-screen bg-rose-50/60 flex items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-rose-100 p-7">
+        {/* Brand Header */}
+        <div className="text-center mb-6">
+          <Link href="/" className="text-3xl font-bold text-rose-700 tracking-tight">
+            WedPlan
           </Link>
-        </p>
+          <p className="text-sm text-gray-500 mt-1">
+            {step === "register"
+              ? "Create a new account — it’s quick and easy."
+              : "Enter the security code from your email"}
+          </p>
+        </div>
+
+        {error && (
+          <div className="mb-4 rounded-lg bg-red-50 border border-red-200 px-4 py-2.5 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {message && (
+          <div className="mb-4 rounded-lg bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-700">
+            {message}
+          </div>
+        )}
+
+        {step === "register" ? (
+          <form onSubmit={handleRegister} className="space-y-4">
+            {/* Full Name */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                Full Name
+              </label>
+              <input
+                type="text"
+                name="name"
+                required
+                value={formData.name}
+                onChange={handleChange}
+                placeholder="Enter your full name"
+                className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Email */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                Email Address
+              </label>
+              <input
+                type="email"
+                name="email"
+                required
+                value={formData.email}
+                onChange={handleChange}
+                placeholder="you@example.com"
+                className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Password */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                New Password
+              </label>
+              <input
+                type="password"
+                name="password"
+                required
+                value={formData.password}
+                onChange={handleChange}
+                placeholder="Min 6 chars, 1 uppercase, 1 lowercase"
+                className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            {/* Facebook-style Role Selector */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                Account Role
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {["Customer", "Vendor"].map((roleOption) => (
+                  <label
+                    key={roleOption}
+                    className={`flex items-center justify-between rounded-lg border px-3.5 py-2.5 text-sm font-medium cursor-pointer transition ${
+                      formData.role === roleOption
+                        ? "border-rose-600 bg-rose-50 text-rose-800"
+                        : "border-gray-300 text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <span>{roleOption}</span>
+                    <input
+                      type="radio"
+                      name="role"
+                      value={roleOption}
+                      checked={formData.role === roleOption}
+                      onChange={handleChange}
+                      className="accent-rose-600"
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            {/* Optional Profile Image URL */}
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 uppercase mb-1">
+                Profile Photo URL <span className="text-gray-400 font-normal">(Optional)</span>
+              </label>
+              <input
+                type="url"
+                name="image"
+                value={formData.image}
+                onChange={handleChange}
+                placeholder="https://i.ibb.co/..."
+                className="w-full rounded-lg border border-gray-300 px-3.5 py-2.5 text-sm focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 transition disabled:opacity-60 cursor-pointer"
+            >
+              {loading ? "Creating Account..." : "Sign Up"}
+            </button>
+
+            <p className="text-center text-sm text-gray-600 pt-2">
+              Already have an account?{" "}
+              <Link href="/sign-in" className="font-semibold text-rose-600 hover:underline">
+                Sign In
+              </Link>
+            </p>
+          </form>
+        ) : (
+          /* Facebook-style OTP Verification Box */
+          <form onSubmit={handleVerifyOtp} className="space-y-4">
+            <p className="text-sm text-gray-600">
+              Let us know that this email address belongs to you. Enter the 6-digit code sent to{" "}
+              <span className="font-semibold text-gray-900">{formData.email}</span>.
+            </p>
+
+            <div>
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))}
+                placeholder="Enter 6-digit code"
+                className="w-full text-center tracking-[0.5em] text-xl font-bold rounded-lg border border-gray-300 px-4 py-3 focus:border-rose-500 focus:outline-none"
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                onClick={handleResendOtp}
+                disabled={resending}
+                className="text-rose-600 font-medium hover:underline disabled:opacity-50 cursor-pointer"
+              >
+                {resending ? "Sending..." : "Send Email Again"}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStep("register")}
+                className="text-gray-500 hover:underline cursor-pointer"
+              >
+                Change Email
+              </button>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-lg bg-rose-600 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 transition disabled:opacity-60 cursor-pointer"
+            >
+              {loading ? "Verifying..." : "Continue"}
+            </button>
+          </form>
+        )}
       </div>
-    </main>
+    </div>
   );
 }
