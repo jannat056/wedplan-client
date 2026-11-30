@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { WEDPLAN_SERVICES } from "@/data/services";
@@ -46,7 +46,7 @@ function normalizeSingleService(raw, fallbackId) {
   };
 }
 
-export default function ServiceDetailsPage() {
+function ServiceDetailsContent() {
   const params = useParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -241,6 +241,7 @@ export default function ServiceDetailsPage() {
       </main>
     );
   }
+
   const handleBookingSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg("");
@@ -353,7 +354,7 @@ export default function ServiceDetailsPage() {
 
   const images = service.images?.length ? service.images : [];
   const activePhoto = images[selectedImageIdx] || images[0];
-  return (
+ return (
     <main
       style={{
         minHeight: "100vh",
@@ -520,6 +521,7 @@ export default function ServiceDetailsPage() {
               </div>
             </div>
           </section>
+
           <section
             style={{
               background: "#fff",
@@ -655,3 +657,29 @@ export default function ServiceDetailsPage() {
     </main>
   );
 }
+
+export default function ServiceDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          style={{
+            minHeight: "100vh",
+            background: "#fffdfb",
+            display: "grid",
+            placeItems: "center",
+            padding: 24,
+            fontFamily: "'Segoe UI', system-ui, sans-serif",
+          }}
+        >
+          <div style={{ fontWeight: 700, color: "#0f3d6e", fontSize: 15 }}>
+            Loading service details...
+          </div>
+        </main>
+      }
+    >
+      <ServiceDetailsContent />
+    </Suspense>
+  );
+}
+ 
