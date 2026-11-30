@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { authClient } from "@/lib/auth-client";
 
 const ROLE_MENUS = {
   Customer: [
@@ -26,6 +27,13 @@ const ROLE_MENUS = {
   ],
 };
 
+const normalizeRole = (role) => {
+  const val = (role || "Customer").toLowerCase();
+  if (val === "admin") return "Admin";
+  if (val === "vendor") return "Vendor";
+  return "Customer";
+};
+
 export default function DashboardShell({
   requiredRole,
   activeTab,
@@ -41,47 +49,80 @@ export default function DashboardShell({
   const [forbidden, setForbidden] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem("wedplan_user");
-      const parsed = raw ? JSON.parse(raw) : null;
+    let active = true;
 
-      if (!parsed || !parsed.loggedIn) {
-        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-        return;
-      }
+    const verifyAccess = async () => {
+      try {
+        const { data: sessionData } = await authClient.getSession();
+        const sessionUser = sessionData?.user;
 
-      if (parsed.isBlocked) {
-        setUser(parsed);
-        setForbidden(true);
+        if (!sessionUser) {
+          if (active) {
+            router.replace(`/sign-in?next=${encodeURIComponent(pathname)}`);
+          }
+          return;
+        }
+
+        const formattedUser = {
+          ...sessionUser,
+          role: normalizeRole(sessionUser.role),
+          isBlocked: Boolean(sessionUser.isBlocked),
+        };
+
+        if (!active) return;
+        setUser(formattedUser);
+
+        if (formattedUser.isBlocked) {
+          setForbidden(true);
+          setChecking(false);
+          return;
+        }
+
+        if (
+          requiredRole &&
+          formattedUser.role.toLowerCase() !== requiredRole.toLowerCase()
+        ) {
+          setForbidden(true);
+          setChecking(false);
+          return;
+        }
+
+        setForbidden(false);
         setChecking(false);
-        return;
+      } catch {
+        if (active) {
+          router.replace("/sign-in");
+        }
       }
+    };
 
-      const currentRole = parsed.role || "Customer";
-      if (requiredRole && currentRole !== requiredRole) {
-        setUser(parsed);
-        setForbidden(true);
-        setChecking(false);
-        return;
-      }
+    verifyAccess();
 
-      setUser(parsed);
-      setForbidden(false);
-    } catch {
-      router.replace("/login");
-    } finally {
-      setChecking(false);
-    }
+    return () => {
+      active = false;
+    };
   }, [requiredRole, pathname, router]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("wedplan_user");
-    router.push("/login");
+  const handleLogout = async () => {
+    try {
+      await authClient.signOut();
+    } finally {
+      router.push("/sign-in");
+      router.refresh();
+    }
   };
 
   if (checking) {
     return (
-      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f8fafc", fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f8fafc",
+          fontFamily: "'Segoe UI', system-ui, sans-serif",
+        }}
+      >
         <p style={{ fontWeight: 700, color: "#0f3d6e" }}>Verifying role access...</p>
       </main>
     );
@@ -96,8 +137,27 @@ export default function DashboardShell({
         : "/dashboard/customer";
 
     return (
-      <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", background: "#f8fafc", padding: 20, fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
-        <div style={{ maxWidth: 460, width: "100%", background: "#fff", border: "1px solid #fecaca", borderRadius: 16, padding: 26, textAlign: "center" }}>
+      <main
+        style={{
+          minHeight: "100vh",
+          display: "grid",
+          placeItems: "center",
+          background: "#f8fafc",
+          padding: 20,
+          fontFamily: "'Segoe UI', system-ui, sans-serif",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 460,
+            width: "100%",
+            background: "#fff",
+            border: "1px solid #fecaca",
+            borderRadius: 16,
+            padding: 26,
+            textAlign: "center",
+          }}
+        >
           <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#991b1b" }}>
             {user?.isBlocked ? "Account Blocked" : "Access Restricted (403)"}
           </h1>
@@ -108,11 +168,33 @@ export default function DashboardShell({
           </p>
           <div style={{ display: "flex", justifyContent: "center", gap: 10, flexWrap: "wrap" }}>
             {!user?.isBlocked && (
-              <Link href={allowedPath} style={{ padding: "10px 18px", borderRadius: 999, background: "#0f3d6e", color: "#fff", textDecoration: "none", fontWeight: 700, fontSize: 13 }}>
+              <Link
+                href={allowedPath}
+                style={{
+                  padding: "10px 18px",
+                  borderRadius: 999,
+                  background: "#0f3d6e",
+                  color: "#fff",
+                  textDecoration: "none",
+                  fontWeight: 700,
+                  fontSize: 13,
+                }}
+              >
                 Go to {user?.role} Dashboard
               </Link>
             )}
-            <Link href="/" style={{ padding: "10px 18px", borderRadius: 999, border: "1px solid #d1d5db", color: "#111827", textDecoration: "none", fontWeight: 600, fontSize: 13 }}>
+            <Link
+              href="/"
+              style={{
+                padding: "10px 18px",
+                borderRadius: 999,
+                border: "1px solid #d1d5db",
+                color: "#111827",
+                textDecoration: "none",
+                fontWeight: 600,
+                fontSize: 13,
+              }}
+            >
               Home
             </Link>
           </div>
@@ -124,15 +206,54 @@ export default function DashboardShell({
   const menuItems = ROLE_MENUS[requiredRole] || [];
 
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexWrap: "wrap", background: "#f8fafc", color: "#1f2937", fontFamily: "'Segoe UI', system-ui, sans-serif" }}>
-      <aside style={{ width: 255, flexShrink: 0, background: "#082544", color: "#fff", padding: "24px 18px", display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
+    <div
+      style={{
+        minHeight: "100vh",
+        display: "flex",
+        flexWrap: "wrap",
+        background: "#f8fafc",
+        color: "#1f2937",
+        fontFamily: "'Segoe UI', system-ui, sans-serif",
+      }}
+    >
+      <aside
+        style={{
+          width: 255,
+          flexShrink: 0,
+          background: "#082544",
+          color: "#fff",
+          padding: "24px 18px",
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "space-between",
+          gap: 20,
+        }}
+      >
         <div>
-          <Link href="/" style={{ textDecoration: "none", color: "#fff", fontSize: 20, fontWeight: 900, letterSpacing: "0.06em" }}>
+          <Link
+            href="/"
+            style={{
+              textDecoration: "none",
+              color: "#fff",
+              fontSize: 20,
+              fontWeight: 900,
+              letterSpacing: "0.06em",
+            }}
+          >
             WEDPLAN ♡
           </Link>
-          <div style={{ marginTop: 14, padding: 12, borderRadius: 12, background: "rgba(255,255,255,0.08)" }}>
+          <div
+            style={{
+              marginTop: 14,
+              padding: 12,
+              borderRadius: 12,
+              background: "rgba(255,255,255,0.08)",
+            }}
+          >
             <div style={{ fontSize: 14, fontWeight: 700 }}>{user?.name || "WedPlan User"}</div>
-            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 2 }}>Role: {requiredRole}</div>
+            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 2 }}>
+              Role: {requiredRole}
+            </div>
           </div>
 
           <nav style={{ marginTop: 20, display: "grid", gap: 6 }}>
@@ -142,7 +263,7 @@ export default function DashboardShell({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() => onSelectTab(item.key)}
+                  onClick={() => onSelectTab?.(item.key)}
                   style={{
                     textAlign: "left",
                     padding: "10px 14px",
@@ -163,10 +284,35 @@ export default function DashboardShell({
         </div>
 
         <div style={{ display: "grid", gap: 8 }}>
-          <Link href="/venues" style={{ padding: "9px 12px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.2)", color: "#fff", textDecoration: "none", fontSize: 12, fontWeight: 600, textAlign: "center" }}>
+          <Link
+            href="/venues"
+            style={{
+              padding: "9px 12px",
+              borderRadius: 10,
+              border: "1px solid rgba(255,255,255,0.2)",
+              color: "#fff",
+              textDecoration: "none",
+              fontSize: 12,
+              fontWeight: 600,
+              textAlign: "center",
+            }}
+          >
             Browse Venues
           </Link>
-          <button type="button" onClick={handleLogout} style={{ padding: "9px 12px", borderRadius: 10, border: "none", background: "#dc2626", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={{
+              padding: "9px 12px",
+              borderRadius: 10,
+              border: "none",
+              background: "#dc2626",
+              color: "#fff",
+              fontSize: 12,
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
             Logout
           </button>
         </div>
@@ -174,12 +320,32 @@ export default function DashboardShell({
 
       <main style={{ flex: 1, minWidth: 300, padding: "28px 24px 64px" }}>
         <div style={{ maxWidth: 1120, margin: "0 auto", display: "grid", gap: 22 }}>
-          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: 12,
+            }}
+          >
             <div>
               <h1 style={{ margin: 0, fontSize: 28, fontWeight: 800 }}>{title}</h1>
               <p style={{ margin: "4px 0 0", fontSize: 14, color: "#6b7280" }}>{subtitle}</p>
             </div>
-            <Link href="/" style={{ padding: "8px 14px", borderRadius: 999, border: "1px solid #d1d5db", background: "#fff", color: "#111827", textDecoration: "none", fontSize: 13, fontWeight: 600 }}>
+            <Link
+              href="/"
+              style={{
+                padding: "8px 14px",
+                borderRadius: 999,
+                border: "1px solid #d1d5db",
+                background: "#fff",
+                color: "#111827",
+                textDecoration: "none",
+                fontSize: 13,
+                fontWeight: 600,
+              }}
+            >
               ← Home
             </Link>
           </div>
