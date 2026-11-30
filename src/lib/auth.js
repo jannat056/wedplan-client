@@ -27,6 +27,10 @@ export const auth = betterAuth({
     minPasswordLength: 6,
     maxPasswordLength: 128,
   },
+  emailVerification: {
+    sendOnSignUp: true,
+    autoSignInAfterVerification: true,
+  },
   user: {
     additionalFields: {
       role: {
@@ -54,6 +58,7 @@ export const auth = betterAuth({
       otpLength: 6,
       expiresIn: 300,
       sendVerificationOnSignUp: true,
+      overrideDefaultEmailVerification: true,
       async sendVerificationOTP({ email, otp, type }) {
         console.log(`[WedPlan OTP] Email: ${email} | Type: ${type} | OTP: ${otp}`);
 
