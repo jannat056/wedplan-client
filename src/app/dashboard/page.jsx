@@ -13,19 +13,27 @@ function resolveDashboardPath(role) {
 export default function DashboardIndexPage() {
   const router = useRouter();
   const [statusText, setStatusText] = useState("Checking your dashboard...");
+
   useEffect(() => {
     let active = true;
 
     async function routeByRole() {
       try {
+        let user = null;
+
         const res = await fetch("/api/auth/get-session", { cache: "no-store" });
-        if (!res.ok) {
-          if (active) router.replace("/sign-in?callbackUrl=%2Fdashboard");
-          return;
+        if (res.ok) {
+          const data = await res.json();
+          user = data?.user || null;
         }
 
-        const data = await res.json();
-        const user = data?.user;
+        if (!user) {
+          const phoneRes = await fetch("/api/auth/phone-session", { cache: "no-store" });
+          if (phoneRes.ok) {
+            const phoneData = await phoneRes.json();
+            user = phoneData?.user || null;
+          }
+        }
 
         if (!user) {
           if (active) router.replace("/sign-in?callbackUrl=%2Fdashboard");
