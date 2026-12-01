@@ -5,13 +5,19 @@ import { MongoClient } from "mongodb";
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;
 
-async function getDb() {
-  if (!uri) throw new Error("MONGODB_URI is missing in .env.local");
-  const client = globalForMongo._wedplanMongoClient || new MongoClient(uri);
-  if (!globalForMongo._wedplanMongoClient) {
-    globalForMongo._wedplanMongoClient = client;
+function getClientPromise() {
+  if (!uri) {
+    throw new Error("MONGODB_URI is missing in .env.local");
   }
-  await client.connect();
+  if (!globalForMongo._wedplanMongoClientPromise) {
+    const client = new MongoClient(uri);
+    globalForMongo._wedplanMongoClientPromise = client.connect();
+  }
+  return globalForMongo._wedplanMongoClientPromise;
+}
+
+async function getDb() {
+  const client = await getClientPromise();
   return client.db(process.env.MONGODB_DB_NAME || "wedplan_db");
 }
 
@@ -29,6 +35,17 @@ function verifyPassword(password, storedHash) {
   const originalBuf = Buffer.from(originalHex, "hex");
   if (derivedBuf.length !== originalBuf.length) return false;
   return crypto.timingSafeEqual(derivedBuf, originalBuf);
+}
+
+function createSessionToken(payload) {
+  const secret =
+    process.env.BETTER_AUTH_SECRET || process.env.AUTH_SECRET || "dev-wedplan-secret";
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const sig = crypto
+    .createHmac("sha256", secret)
+    .update(encoded)
+    .digest("base64url");
+  return `${encoded}.${sig}`;
 }
 
 export async function POST(req) {
@@ -67,16 +84,39 @@ export async function POST(req) {
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        phoneNumber: user.phoneNumber,
-        role: user.role || "Customer",
-        isBlocked: Boolean(user.isBlocked),
-      },
+    const role = user.role || "Customer";
+    const safeUser = {
+      id: user.id || String(user._id),
+      name: user.name,
+      email: user.email,
+      phoneNumber: user.phoneNumber,
+      image: user.image || null,
+      role,
+      isBlocked: Boolean(user.isBlocked),
+      subscriptionPlan: user.subscriptionPlan || "Free",
+    };
+
+    const token = createSessionToken({
+      userId: safeUser.id,
+      phoneNumber: safeUser.phoneNumber,
+      role: safeUser.role,
+      exp: Date.now() + 7 * 24 * 60 * 60 * 1000,
     });
+
+    const res = NextResponse.json({
+      success: true,
+      user: safeUser,
+    });
+
+    res.cookies.set("wedplan_phone_session", token, {
+      httpOnly: true,
+      sameSite: "lax",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+      secure: process.env.NODE_ENV === "production",
+    });
+
+    return res;
   } catch (err) {
     console.error("login-phone error:", err);
     return NextResponse.json(
