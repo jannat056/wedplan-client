@@ -5,13 +5,19 @@ import { MongoClient } from "mongodb";
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;
 
-async function getDb() {
-  if (!uri) throw new Error("MONGODB_URI is missing in .env.local");
-  const client = globalForMongo._wedplanMongoClient || new MongoClient(uri);
-  if (!globalForMongo._wedplanMongoClient) {
-    globalForMongo._wedplanMongoClient = client;
+function getClientPromise() {
+  if (!uri) {
+    throw new Error("MONGODB_URI is missing in .env.local");
   }
-  await client.connect();
+  if (!globalForMongo._wedplanMongoClientPromise) {
+    const client = new MongoClient(uri);
+    globalForMongo._wedplanMongoClientPromise = client.connect();
+  }
+  return globalForMongo._wedplanMongoClientPromise;
+}
+
+async function getDb() {
+  const client = await getClientPromise();
   return client.db(process.env.MONGODB_DB_NAME || "wedplan_db");
 }
 
@@ -40,40 +46,48 @@ export async function POST(req) {
     const usersCol = db.collection("user");
 
     const record = await otpCol.findOne({ phone, purpose: "signup" });
-    if (!record || record.otp !== otp) {
+    if (!record || String(record.otp).trim() !== otp) {
       return NextResponse.json(
         { verified: false, message: "Invalid verification code." },
         { status: 400 }
       );
     }
 
-    if (new Date() > new Date(record.expiresAt)) {
+    if (record.expiresAt && new Date() > new Date(record.expiresAt)) {
       return NextResponse.json(
         { verified: false, message: "Verification code expired. Please resend OTP." },
         { status: 400 }
       );
     }
 
-    const userId = crypto.randomUUID();
-    const newUser = {
+    const pending = record.pendingUser || {};
+    const existingUser = await usersCol.findOne({ phoneNumber: phone });
+    const userId = existingUser?.id || crypto.randomUUID();
+    const role = pending.role || existingUser?.role || "Customer";
+
+    const insertFields = {
       id: userId,
-      name: record.pendingUser.name,
-      email: `${phone.replace(/\+/g, "")}@phone.wedplan.local`,
-      emailVerified: false,
+      name: pending.name || existingUser?.name || "WedPlan User",
+      email: existingUser?.email || `${phone.replace(/\+/g, "")}@phone.wedplan.local`,
+      emailVerified: existingUser?.emailVerified ?? false,
       phoneNumber: phone,
-      phoneVerified: true,
-      passwordHash: record.pendingUser.passwordHash,
-      role: record.pendingUser.role,
-      image: record.pendingUser.image,
-      isBlocked: false,
-      subscriptionPlan: "Free",
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      passwordHash: pending.passwordHash || existingUser?.passwordHash || null,
+      role,
+      image: pending.image ?? existingUser?.image ?? null,
+      isBlocked: existingUser?.isBlocked ?? false,
+      subscriptionPlan: existingUser?.subscriptionPlan || "Free",
+      createdAt: existingUser?.createdAt || new Date(),
     };
 
     await usersCol.updateOne(
       { phoneNumber: phone },
-      { $setOnInsert: newUser, $set: { phoneVerified: true, updatedAt: new Date() } },
+      {
+        $setOnInsert: insertFields,
+        $set: {
+          phoneVerified: true,
+          updatedAt: new Date(),
+        },
+      },
       { upsert: true }
     );
 
@@ -83,10 +97,10 @@ export async function POST(req) {
       verified: true,
       message: "Phone number verified and account activated.",
       user: {
-        id: newUser.id,
-        name: newUser.name,
-        phoneNumber: newUser.phoneNumber,
-        role: newUser.role,
+        id: insertFields.id,
+        name: insertFields.name,
+        phoneNumber: insertFields.phoneNumber,
+        role: insertFields.role,
       },
     });
   } catch (err) {
