@@ -3,31 +3,6 @@
 import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
 
-const INITIAL_CUSTOMER_BOOKINGS = [
-  {
-    id: "BK-101",
-    serviceName: "Momo Inn Park & Resort",
-    image:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=600&q=80",
-    vendorName: "Momo Inn Hospitality",
-    eventDate: "2027-01-18",
-    eventLocation: "Bogura",
-    requestedAt: "2026-11-20",
-    status: "Pending",
-  },
-  {
-    id: "BK-102",
-    serviceName: "Naz Garden Banquet & Lawn",
-    image:
-      "https://images.unsplash.com/photo-1522673607200-164d1b6ce486?auto=format&fit=crop&w=600&q=80",
-    vendorName: "Naz Garden Events",
-    eventDate: "2027-02-05",
-    eventLocation: "Bogura",
-    requestedAt: "2026-11-15",
-    status: "Accepted",
-  },
-];
-
 async function uploadProfileImageToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
   if (!apiKey) {
@@ -49,67 +24,105 @@ async function uploadProfileImageToImgBB(file) {
 
 export default function CustomerDashboardPage() {
   const [tab, setTab] = useState("overview");
-  const [bookings, setBookings] = useState(INITIAL_CUSTOMER_BOOKINGS);
-  const [profileName, setProfileName] = useState("Customer User");
+  const [currentUser, setCurrentUser] = useState(null);
+  const [bookings, setBookings] = useState([]);
+  const [profileName, setProfileName] = useState("");
   const [profileImage, setProfileImage] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [statusNote, setStatusNote] = useState("");
+
   useEffect(() => {
     let active = true;
 
     async function loadCustomerData() {
+      let sessionUser = null;
+
       try {
         const res = await fetch("/api/auth/get-session", { cache: "no-store" });
         if (res.ok) {
           const data = await res.json();
-          if (active && data?.user?.name) {
-            setProfileName(data.user.name);
-          }
-          if (active && data?.user?.image) {
-            setProfileImage(data.user.image);
-          }
+          sessionUser = data?.user || null;
         }
       } catch {
-        // Fallback to localStorage below
+        // Fallback to phone session below
+      }
+
+      if (!sessionUser) {
+        try {
+          const phoneRes = await fetch("/api/auth/phone-session", {
+            cache: "no-store",
+          });
+          if (phoneRes.ok) {
+            const phoneData = await phoneRes.json();
+            sessionUser = phoneData?.user || null;
+          }
+        } catch {
+          // Ignore phone session fetch errors
+        }
+      }
+
+      if (!active || !sessionUser) return;
+
+      const userKey =
+        sessionUser.id || sessionUser.email || sessionUser.phoneNumber || "guest";
+      setCurrentUser(sessionUser);
+
+      try {
+        localStorage.removeItem("wedplan_user");
+        localStorage.removeItem("wedplan_customer_bookings");
+      } catch {
+        // Ignore storage cleanup errors
+      }
+
+      let resolvedName = sessionUser.name || "Customer User";
+      let resolvedImage = sessionUser.image || "";
+
+      try {
+        const savedProfile = JSON.parse(
+          localStorage.getItem(`wedplan_profile_${userKey}`) || "null"
+        );
+        if (savedProfile?.name) resolvedName = savedProfile.name;
+        if (savedProfile?.image) resolvedImage = savedProfile.image;
+      } catch {
+        // Ignore storage read errors
+      }
+
+      if (active) {
+        setProfileName(resolvedName);
+        setProfileImage(resolvedImage);
       }
 
       try {
-        const savedUser = JSON.parse(
-          localStorage.getItem("wedplan_user") || "{}"
+        const bookingsRes = await fetch(
+          `/api/bookings?customerId=${encodeURIComponent(userKey)}`,
+          { cache: "no-store" }
         );
-        if (active && savedUser?.name) setProfileName(savedUser.name);
-        if (active && savedUser?.image) setProfileImage(savedUser.image);
+        if (bookingsRes.ok) {
+          const bookingsData = await bookingsRes.json();
+          const list = Array.isArray(bookingsData)
+            ? bookingsData
+            : Array.isArray(bookingsData?.bookings)
+            ? bookingsData.bookings
+            : null;
 
-        const savedCustomer = JSON.parse(
-          localStorage.getItem("wedplan_customer_bookings") || "null"
-        );
-        const savedServiceBookings = JSON.parse(
-          localStorage.getItem("wedplan_service_bookings") || "null"
-        );
-
-        if (active && Array.isArray(savedCustomer) && savedCustomer.length > 0) {
-          setBookings(savedCustomer);
-        } else if (
-          active &&
-          Array.isArray(savedServiceBookings) &&
-          savedServiceBookings.length > 0
-        ) {
-          const mapped = savedServiceBookings.map((b, idx) => ({
-            id: b.id || `BK-${200 + idx}`,
-            serviceName: b.serviceName || "Wedding Service",
-            image:
-              b.image ||
-              "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=600&q=80",
-            vendorName: b.vendorName || "WedPlan Vendor",
-            eventDate: b.eventDate || "2027-01-25",
-            eventLocation: b.eventLocation || "Bangladesh",
-            requestedAt: b.createdAt || "2026-11-30",
-            status: b.status || "Pending",
-          }));
-          setBookings(mapped);
+          if (active && Array.isArray(list)) {
+            setBookings(list);
+            return;
+          }
         }
       } catch {
-        // Ignore localStorage read errors
+        // Fallback to user-scoped local bookings
+      }
+
+      try {
+        const savedBookings = JSON.parse(
+          localStorage.getItem(`wedplan_customer_bookings_${userKey}`) || "[]"
+        );
+        if (active && Array.isArray(savedBookings)) {
+          setBookings(savedBookings);
+        }
+      } catch {
+        if (active) setBookings([]);
       }
     }
 
@@ -119,8 +132,11 @@ export default function CustomerDashboardPage() {
     };
   }, []);
 
+  const userKey =
+    currentUser?.id || currentUser?.email || currentUser?.phoneNumber || "guest";
+
   const handleCancelBooking = async (id) => {
-    const target = bookings.find((b) => b.id === id);
+    const target = bookings.find((b) => (b.id || b._id) === id);
     if (!target || target.status !== "Pending") return;
 
     try {
@@ -130,17 +146,20 @@ export default function CustomerDashboardPage() {
         body: JSON.stringify({ status: "Cancelled" }),
       });
     } catch {
-      // Keep local update synced
+      // Keep local state synced
     }
 
     const updated = bookings.map((b) => {
-      if (b.id === id && b.status === "Pending") {
+      if ((b.id || b._id) === id && b.status === "Pending") {
         return { ...b, status: "Cancelled" };
       }
       return b;
     });
     setBookings(updated);
-    localStorage.setItem("wedplan_customer_bookings", JSON.stringify(updated));
+    localStorage.setItem(
+      `wedplan_customer_bookings_${userKey}`,
+      JSON.stringify(updated)
+    );
     setStatusNote(`Booking ${id} has been cancelled.`);
   };
 
@@ -163,10 +182,9 @@ export default function CustomerDashboardPage() {
   const handleProfileSave = (e) => {
     e.preventDefault();
     try {
-      const prev = JSON.parse(localStorage.getItem("wedplan_user") || "{}");
       localStorage.setItem(
-        "wedplan_user",
-        JSON.stringify({ ...prev, name: profileName, image: profileImage })
+        `wedplan_profile_${userKey}`,
+        JSON.stringify({ name: profileName, image: profileImage })
       );
       setStatusNote("Customer profile updated (role remains unchanged).");
     } catch {
@@ -177,6 +195,7 @@ export default function CustomerDashboardPage() {
   const pendingCount = bookings.filter((b) => b.status === "Pending").length;
   const acceptedCount = bookings.filter((b) => b.status === "Accepted").length;
   const rejectedCount = bookings.filter((b) => b.status === "Rejected").length;
+
   return (
     <DashboardShell
       requiredRole="Customer"
@@ -237,73 +256,83 @@ export default function CustomerDashboardPage() {
       {(tab === "overview" || tab === "bookings") && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
           <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>My Bookings</h2>
-          <div style={{ display: "grid", gap: 12 }}>
-            {bookings.map((b) => (
-              <div
-                key={b.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 14,
-                  padding: 14,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                  background: "#fafafa",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                  <img
-                    src={b.image}
-                    alt={b.serviceName}
-                    style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 8 }}
-                  />
-                  <div>
-                    <div style={{ fontWeight: 700, fontSize: 15 }}>
-                      {b.serviceName} ({b.id})
-                    </div>
-                    <div style={{ fontSize: 12, color: "#4b5563" }}>
-                      Vendor: {b.vendorName} · Location: {b.eventLocation} · Event Date: {b.eventDate} · Requested:{" "}
-                      {b.requestedAt}
+          {bookings.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>
+              No booking requests yet. Browse venues and services to make your first booking!
+            </p>
+          ) : (
+            <div style={{ display: "grid", gap: 12 }}>
+              {bookings.map((b) => (
+                <div
+                  key={b.id || b._id}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 14,
+                    padding: 14,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                    background: "#fafafa",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                    <img
+                      src={
+                        b.image ||
+                        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=600&q=80"
+                      }
+                      alt={b.serviceName}
+                      style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 8 }}
+                    />
+                    <div>
+                      <div style={{ fontWeight: 700, fontSize: 15 }}>
+                        {b.serviceName} ({b.id || b._id})
+                      </div>
+                      <div style={{ fontSize: 12, color: "#4b5563" }}>
+                        Vendor: {b.vendorName || "WedPlan Vendor"} · Location:{" "}
+                        {b.eventLocation || "Bangladesh"} · Event Date: {b.eventDate} · Requested:{" "}
+                        {b.requestedAt || b.createdAt}
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <span
-                    style={{
-                      padding: "4px 10px",
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      background: "#eef2ff",
-                      color: "#0f3d6e",
-                    }}
-                  >
-                    {b.status}
-                  </span>
-                  {b.status === "Pending" && (
-                    <button
-                      type="button"
-                      onClick={() => handleCancelBooking(b.id)}
+                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                    <span
                       style={{
-                        padding: "7px 12px",
-                        borderRadius: 8,
-                        border: "none",
-                        background: "#dc2626",
-                        color: "#fff",
+                        padding: "4px 10px",
+                        borderRadius: 999,
                         fontSize: 12,
                         fontWeight: 700,
-                        cursor: "pointer",
+                        background: "#eef2ff",
+                        color: "#0f3d6e",
                       }}
                     >
-                      Cancel Booking
-                    </button>
-                  )}
+                      {b.status}
+                    </span>
+                    {b.status === "Pending" && (
+                      <button
+                        type="button"
+                        onClick={() => handleCancelBooking(b.id || b._id)}
+                        style={{
+                          padding: "7px 12px",
+                          borderRadius: 8,
+                          border: "none",
+                          background: "#dc2626",
+                          color: "#fff",
+                          fontSize: 12,
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        Cancel Booking
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

@@ -1,46 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
-
-const INITIAL_SERVICES = [
-  {
-    id: "SRV-1",
-    serviceName: "Momo Inn Park & Resort",
-    category: "Wedding Venues",
-    location: "Bogura",
-    price: 220000,
-    description: "Spacious banquet and lawn venue suitable for large receptions.",
-    image:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
-    status: "Approved",
-    active: true,
-  },
-  {
-    id: "SRV-2",
-    serviceName: "Naz Garden Banquet & Lawn",
-    category: "Wedding Venues",
-    location: "Bogura",
-    price: 135000,
-    description: "Elegant garden and banquet setup for weddings and family events.",
-    image:
-      "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
-    status: "Approved",
-    active: true,
-  },
-];
-
-const INITIAL_REQUESTS = [
-  {
-    id: "REQ-1",
-    customer: "Nusrat Jahan",
-    serviceName: "Momo Inn Park & Resort",
-    eventDate: "2027-01-18",
-    eventLocation: "Bogura",
-    message: "Need banquet + lawn for 700 guests.",
-    status: "Pending",
-  },
-];
 
 async function uploadImageToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
@@ -63,9 +24,10 @@ async function uploadImageToImgBB(file) {
 
 export default function VendorDashboardPage() {
   const [tab, setTab] = useState("overview");
+  const [currentVendorId, setCurrentVendorId] = useState("");
   const [plan, setPlan] = useState("Free"); // "Free" | "Premium"
-  const [services, setServices] = useState(INITIAL_SERVICES);
-  const [requests, setRequests] = useState(INITIAL_REQUESTS);
+  const [services, setServices] = useState([]);
+  const [requests, setRequests] = useState([]);
 
   const [serviceName, setServiceName] = useState("");
   const [category, setCategory] = useState("Wedding Venues");
@@ -83,12 +45,138 @@ export default function VendorDashboardPage() {
   const [editLocation, setEditLocation] = useState("");
   const [editDescription, setEditDescription] = useState("");
 
-  const [businessName, setBusinessName] = useState("WedPlan Partner Vendor");
+  const [businessName, setBusinessName] = useState("");
   const [profilePhoto, setProfilePhoto] = useState("");
   const [upgradingPlan, setUpgradingPlan] = useState(false);
 
   const [feedback, setFeedback] = useState("");
   const [errorText, setErrorText] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadVendorData() {
+      let sessionUser = null;
+
+      try {
+        const sRes = await fetch("/api/auth/get-session", { cache: "no-store" });
+        if (sRes.ok) {
+          const sData = await sRes.json();
+          sessionUser = sData?.user || null;
+        }
+      } catch {
+        // Fallback to phone session below
+      }
+
+      if (!sessionUser) {
+        try {
+          const phoneRes = await fetch("/api/auth/phone-session", {
+            cache: "no-store",
+          });
+          if (phoneRes.ok) {
+            const phoneData = await phoneRes.json();
+            sessionUser = phoneData?.user || null;
+          }
+        } catch {
+          // Ignore phone session error
+        }
+      }
+
+      const vendorKey =
+        sessionUser?.id ||
+        sessionUser?.email ||
+        sessionUser?.phoneNumber ||
+        "";
+
+      if (active && sessionUser) {
+        setCurrentVendorId(vendorKey);
+        if (sessionUser.subscriptionPlan) {
+          setPlan(sessionUser.subscriptionPlan);
+        }
+
+        let resolvedName = sessionUser.name || "WedPlan Partner Vendor";
+        let resolvedPhoto = sessionUser.image || "";
+
+        if (vendorKey) {
+          try {
+            const savedProfile = JSON.parse(
+              localStorage.getItem(`wedplan_vendor_profile_${vendorKey}`) ||
+                "null"
+            );
+            if (savedProfile?.businessName) resolvedName = savedProfile.businessName;
+            if (savedProfile?.profilePhoto) resolvedPhoto = savedProfile.profilePhoto;
+          } catch {
+            // Ignore localStorage read errors
+          }
+        }
+
+        setBusinessName(resolvedName);
+        setProfilePhoto(resolvedPhoto);
+      }
+
+      try {
+        const srvQuery = vendorKey
+          ? `/api/services?vendorId=${encodeURIComponent(vendorKey)}`
+          : "/api/services";
+        const srvRes = await fetch(srvQuery, { cache: "no-store" });
+        if (srvRes.ok) {
+          const srvData = await srvRes.json();
+          const list = Array.isArray(srvData) ? srvData : srvData?.services;
+          if (active && Array.isArray(list)) {
+            setServices(
+              list.map((item, idx) => ({
+                id: item.id || item._id || `SRV-${idx + 1}`,
+                serviceName: item.serviceName || item.name || "Service",
+                category: item.category || "Wedding Venues",
+                location: item.location || "Bangladesh",
+                price: Number(item.price) || 0,
+                description: item.description || "",
+                image:
+                  item.image ||
+                  "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
+                status: item.status || "Pending",
+                active: item.active !== undefined ? Boolean(item.active) : true,
+              }))
+            );
+          }
+        }
+      } catch {
+        // Keep empty list if endpoint fails
+      }
+
+      try {
+        const reqQuery = vendorKey
+          ? `/api/bookings?vendorId=${encodeURIComponent(vendorKey)}`
+          : "/api/bookings";
+        const reqRes = await fetch(reqQuery, { cache: "no-store" });
+        if (reqRes.ok) {
+          const reqData = await reqRes.json();
+          const list = Array.isArray(reqData) ? reqData : reqData?.bookings;
+          if (active && Array.isArray(list)) {
+            setRequests(
+              list.map((r, idx) => ({
+                id: r.id || r._id || `REQ-${idx + 1}`,
+                customer: r.customerName || r.customer || "Customer",
+                serviceName: r.serviceName || "Wedding Service",
+                eventDate: r.eventDate || "",
+                eventLocation: r.eventLocation || "Bangladesh",
+                message: r.message || r.notes || "",
+                status: r.status || "Pending",
+              }))
+            );
+          }
+        }
+      } catch {
+        // Keep empty list if endpoint fails
+      }
+    }
+
+    loadVendorData();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const activeServicesCount = services.filter((s) => s.active).length;
 
   const handleImageFileChange = async (e, target = "service") => {
@@ -134,7 +222,9 @@ export default function VendorDashboardPage() {
     }
 
     const newItem = {
-      id: `SRV-${Date.now().toString().slice(-4)}`,
+      id: `SRV-${Date.now().toString().slice(-6)}`,
+      vendorId: currentVendorId || undefined,
+      vendorName: businessName || undefined,
       serviceName: serviceName.trim(),
       category,
       description: description.trim(),
@@ -146,16 +236,23 @@ export default function VendorDashboardPage() {
     };
 
     try {
-      await fetch("/api/services", {
+      const res = await fetch("/api/services", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newItem),
       });
+      if (res.ok) {
+        const created = await res.json().catch(() => null);
+        if (created?.service || created?.id || created?._id) {
+          const srvObj = created.service || created;
+          newItem.id = srvObj.id || srvObj._id || newItem.id;
+        }
+      }
     } catch {
-      // Keep local state synced even if API route is pending
+      // Keep local state synced
     }
 
-    setServices([newItem, ...services]);
+    setServices((prev) => [newItem, ...prev]);
     setServiceName("");
     setDescription("");
     setTab("services");
@@ -170,20 +267,36 @@ export default function VendorDashboardPage() {
     setEditDescription(srv.description || "");
   };
 
-  const saveEditService = (id) => {
+  const saveEditService = async (id) => {
     if (!editName.trim() || !editLocation.trim()) {
       setErrorText("Service name and location are required when updating.");
       return;
     }
-    setServices(
-      services.map((s) =>
+
+    const updatedFields = {
+      serviceName: editName.trim(),
+      price: Number(editPrice) || 0,
+      location: editLocation.trim(),
+      description: editDescription.trim(),
+    };
+
+    try {
+      await fetch(`/api/services/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatedFields),
+      });
+    } catch {
+      // Keep local update synced
+    }
+
+    setServices((prev) =>
+      prev.map((s) =>
         s.id === id
           ? {
               ...s,
-              serviceName: editName.trim(),
+              ...updatedFields,
               price: Number(editPrice) || s.price,
-              location: editLocation.trim(),
-              description: editDescription.trim(),
             }
           : s
       )
@@ -193,17 +306,39 @@ export default function VendorDashboardPage() {
     setFeedback("Service details updated.");
   };
 
-  const toggleServiceActive = (srv) => {
+  const toggleServiceActive = async (srv) => {
     if (!srv.active && plan === "Free" && activeServicesCount >= 3) {
       setErrorText(
         "Free plan allows maximum 3 active services. Upgrade to Premium to activate more."
       );
       return;
     }
+    const nextActive = !srv.active;
     setErrorText("");
-    setServices(
-      services.map((x) => (x.id === srv.id ? { ...x, active: !x.active } : x))
+
+    try {
+      await fetch(`/api/services/${srv.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ active: nextActive }),
+      });
+    } catch {
+      // Keep local update synced
+    }
+
+    setServices((prev) =>
+      prev.map((x) => (x.id === srv.id ? { ...x, active: nextActive } : x))
     );
+  };
+
+  const handleDeleteService = async (id) => {
+    try {
+      await fetch(`/api/services/${id}`, { method: "DELETE" });
+    } catch {
+      // Keep local update synced
+    }
+    setServices((prev) => prev.filter((x) => x.id !== id));
+    setFeedback(`Service ${id} removed.`);
   };
 
   const handleDecision = async (reqId, nextStatus) => {
@@ -217,11 +352,11 @@ export default function VendorDashboardPage() {
         body: JSON.stringify({ status: nextStatus }),
       });
     } catch {
-      // Fallback to local update if endpoint isn't wired yet
+      // Fallback to local update
     }
 
-    setRequests(
-      requests.map((r) =>
+    setRequests((prev) =>
+      prev.map((r) =>
         r.id === reqId && r.status === "Pending"
           ? { ...r, status: nextStatus }
           : r
@@ -258,8 +393,23 @@ export default function VendorDashboardPage() {
     }
   };
 
+  const handleSaveVendorProfile = () => {
+    try {
+      if (currentVendorId) {
+        localStorage.setItem(
+          `wedplan_vendor_profile_${currentVendorId}`,
+          JSON.stringify({ businessName, profilePhoto })
+        );
+      }
+      setFeedback("Vendor business profile updated.");
+    } catch {
+      setFeedback("Could not save vendor profile.");
+    }
+  };
+
   const pendingReqCount = requests.filter((r) => r.status === "Pending").length;
   const acceptedReqCount = requests.filter((r) => r.status === "Accepted").length;
+
   return (
     <DashboardShell
       requiredRole="Vendor"
@@ -341,103 +491,109 @@ export default function VendorDashboardPage() {
       {(tab === "overview" || tab === "services") && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
           <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>My Services</h2>
-          <div style={{ display: "grid", gap: 10 }}>
-            {services.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 14,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                }}
-              >
-                {editingId === s.id ? (
-                  <div style={{ display: "grid", gap: 8, flex: 1, minWidth: 240 }}>
-                    <input
-                      type="text"
-                      value={editName}
-                      onChange={(e) => setEditName(e.target.value)}
-                      style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db" }}
-                    />
-                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {services.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>
+              No services added yet. Switch to Add Service to create your first listing.
+            </p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {services.map((s) => (
+                <div
+                  key={s.id}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: 14,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                  }}
+                >
+                  {editingId === s.id ? (
+                    <div style={{ display: "grid", gap: 8, flex: 1, minWidth: 240 }}>
                       <input
                         type="text"
-                        value={editLocation}
-                        onChange={(e) => setEditLocation(e.target.value)}
-                        style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db", flex: 1 }}
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db" }}
                       />
+                      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                        <input
+                          type="text"
+                          value={editLocation}
+                          onChange={(e) => setEditLocation(e.target.value)}
+                          style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db", flex: 1 }}
+                        />
+                        <input
+                          type="number"
+                          value={editPrice}
+                          onChange={(e) => setEditPrice(e.target.value)}
+                          style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db", width: 140 }}
+                        />
+                      </div>
                       <input
-                        type="number"
-                        value={editPrice}
-                        onChange={(e) => setEditPrice(e.target.value)}
-                        style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db", width: 140 }}
+                        type="text"
+                        value={editDescription}
+                        onChange={(e) => setEditDescription(e.target.value)}
+                        placeholder="Description"
+                        style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db" }}
                       />
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => saveEditService(s.id)}
+                          style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#0f3d6e", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                        >
+                          Cancel
+                        </button>
+                      </div>
                     </div>
-                    <input
-                      type="text"
-                      value={editDescription}
-                      onChange={(e) => setEditDescription(e.target.value)}
-                      placeholder="Description"
-                      style={{ padding: 8, borderRadius: 8, border: "1px solid #d1d5db" }}
-                    />
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <button
-                        type="button"
-                        onClick={() => saveEditService(s.id)}
-                        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#0f3d6e", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                      >
-                        Cancel
-                      </button>
+                  ) : (
+                    <div>
+                      <strong>{s.serviceName}</strong> — {s.location} ({s.category})
+                      <div style={{ fontSize: 12, color: "#4b5563" }}>
+                        ৳{Number(s.price).toLocaleString()} · Approval: <strong>{s.status}</strong> ·{" "}
+                        {s.active ? "Active" : "Inactive"}
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <div>
-                    <strong>{s.serviceName}</strong> — {s.location} ({s.category})
-                    <div style={{ fontSize: 12, color: "#4b5563" }}>
-                      ৳{Number(s.price).toLocaleString()} · Approval: <strong>{s.status}</strong> ·{" "}
-                      {s.active ? "Active" : "Inactive"}
-                    </div>
-                  </div>
-                )}
+                  )}
 
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => startEditService(s)}
-                    style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                  >
-                    Edit
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleServiceActive(s)}
-                    style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
-                  >
-                    {s.active ? "Set Inactive" : "Set Active"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setServices(services.filter((x) => x.id !== s.id))}
-                    style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#fee2e2", color: "#991b1b", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
-                  >
-                    Delete
-                  </button>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => startEditService(s)}
+                      style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleServiceActive(s)}
+                      style={{ padding: "6px 12px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}
+                    >
+                      {s.active ? "Set Inactive" : "Set Active"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteService(s.id)}
+                      style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#fee2e2", color: "#991b1b", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -458,10 +614,10 @@ export default function VendorDashboardPage() {
               style={{ padding: 10, borderRadius: 10, border: "1px solid #d1d5db" }}
             >
               <option>Wedding Venues</option>
-              <option>Photography & Videography</option>
-              <option>Decoration & Florist</option>
+              <option>Photography &amp; Videography</option>
+              <option>Decoration &amp; Florist</option>
               <option>Catering Services</option>
-              <option>Makeup & Styling</option>
+              <option>Makeup &amp; Styling</option>
               <option>Wedding Fashion</option>
             </select>
             <input
@@ -517,49 +673,60 @@ export default function VendorDashboardPage() {
       {(tab === "overview" || tab === "requests") && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
           <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>Booking Requests</h2>
-          <div style={{ display: "grid", gap: 10 }}>
-            {requests.map((r) => (
-              <div
-                key={r.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  padding: 14,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>{r.customer}</strong> requested <strong>{r.serviceName}</strong>
-                  <div style={{ fontSize: 12, color: "#4b5563" }}>
-                    Date: {r.eventDate} · Location: {r.eventLocation} · Status: <strong>{r.status}</strong>
+          {requests.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>
+              No booking requests yet.
+            </p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {requests.map((r) => (
+                <div
+                  key={r.id}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 12,
+                    padding: 14,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{r.customer}</strong> requested <strong>{r.serviceName}</strong>
+                    <div style={{ fontSize: 12, color: "#4b5563" }}>
+                      Date: {r.eventDate} · Location: {r.eventLocation} · Status:{" "}
+                      <strong>{r.status}</strong>
+                    </div>
+                    {r.message && (
+                      <div style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>
+                        “{r.message}”
+                      </div>
+                    )}
                   </div>
-                  <div style={{ fontSize: 12, color: "#6b7280", marginTop: 2 }}>“{r.message}”</div>
+                  {r.status === "Pending" && (
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <button
+                        type="button"
+                        onClick={() => handleDecision(r.id, "Accepted")}
+                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#065f46", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                      >
+                        Accept
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDecision(r.id, "Rejected")}
+                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                      >
+                        Reject
+                      </button>
+                    </div>
+                  )}
                 </div>
-                {r.status === "Pending" && (
-                  <div style={{ display: "flex", gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(r.id, "Accepted")}
-                      style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#065f46", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-                    >
-                      Accept
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDecision(r.id, "Rejected")}
-                      style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
-                    >
-                      Reject
-                    </button>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -626,7 +793,7 @@ export default function VendorDashboardPage() {
             )}
             <button
               type="button"
-              onClick={() => setFeedback("Vendor business profile updated.")}
+              onClick={handleSaveVendorProfile}
               style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer", width: "fit-content" }}
             >
               Save Vendor Profile

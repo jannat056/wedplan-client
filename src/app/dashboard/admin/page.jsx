@@ -3,21 +3,6 @@
 import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
 
-const INITIAL_USERS = [
-  { id: "U-1", name: "Nusrat Jahan", email: "nusrat@mail.com", role: "Customer", isBlocked: false },
-  { id: "U-2", name: "Momo Inn Resort", email: "momoinn@mail.com", role: "Vendor", isBlocked: false },
-  { id: "U-3", name: "Admin Lead", email: "admin@wedplan.com", role: "Admin", isBlocked: false },
-];
-
-const INITIAL_ADMIN_SERVICES = [
-  { id: "SV-1", serviceName: "Momo Inn Park & Resort", vendor: "Momo Inn Resort", category: "Wedding Venues", status: "Approved" },
-  { id: "SV-2", serviceName: "Royal Lens Candid Studio", vendor: "Royal Lens", category: "Photography & Videography", status: "Pending" },
-];
-
-const INITIAL_TRANSACTIONS = [
-  { id: "TX-901", vendor: "Momo Inn Resort", plan: "Premium", amount: 2500, status: "Succeeded", date: "2026-11-22" },
-];
-
 async function uploadAdminAvatarToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
   if (!apiKey) {
@@ -39,53 +24,101 @@ async function uploadAdminAvatarToImgBB(file) {
 
 export default function AdminDashboardPage() {
   const [tab, setTab] = useState("overview");
-  const [currentUserId, setCurrentUserId] = useState("U-3");
-  const [users, setUsers] = useState(INITIAL_USERS);
-  const [services, setServices] = useState(INITIAL_ADMIN_SERVICES);
-  const [bookingsCount, setBookingsCount] = useState(2);
-  const [transactions, setTransactions] = useState(INITIAL_TRANSACTIONS);
+  const [currentUserId, setCurrentUserId] = useState("");
+  const [users, setUsers] = useState([]);
+  const [services, setServices] = useState([]);
+  const [bookingsCount, setBookingsCount] = useState(0);
+  const [transactions, setTransactions] = useState([]);
 
   const [userSearch, setUserSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("All");
 
-  const [adminName, setAdminName] = useState("Admin Lead");
+  const [adminName, setAdminName] = useState("Admin User");
   const [adminAvatar, setAdminAvatar] = useState("");
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
 
   const [note, setNote] = useState("");
+
   useEffect(() => {
     let active = true;
 
     async function loadAdminData() {
+      let sessionUser = null;
+
       try {
         const sRes = await fetch("/api/auth/get-session", { cache: "no-store" });
         if (sRes.ok) {
           const sData = await sRes.json();
-          if (active && sData?.user?.id) setCurrentUserId(sData.user.id);
-          if (active && sData?.user?.name) setAdminName(sData.user.name);
-          if (active && sData?.user?.image) setAdminAvatar(sData.user.image);
+          sessionUser = sData?.user || null;
         }
       } catch {
-        // Ignore session fallback error
+        // Fallback to phone session below
+      }
+
+      if (!sessionUser) {
+        try {
+          const phoneRes = await fetch("/api/auth/phone-session", {
+            cache: "no-store",
+          });
+          if (phoneRes.ok) {
+            const phoneData = await phoneRes.json();
+            sessionUser = phoneData?.user || null;
+          }
+        } catch {
+          // Ignore phone session error
+        }
+      }
+
+      if (active && sessionUser) {
+        const uid =
+          sessionUser.id || sessionUser.email || sessionUser.phoneNumber || "";
+        setCurrentUserId(uid);
+
+        let resolvedName = sessionUser.name || "Admin User";
+        let resolvedAvatar = sessionUser.image || "";
+
+        if (uid) {
+          try {
+            const savedProfile = JSON.parse(
+              localStorage.getItem(`wedplan_admin_profile_${uid}`) || "null"
+            );
+            if (savedProfile?.name) resolvedName = savedProfile.name;
+            if (savedProfile?.image) resolvedAvatar = savedProfile.image;
+          } catch {
+            // Ignore localStorage error
+          }
+        }
+
+        setAdminName(resolvedName);
+        setAdminAvatar(resolvedAvatar);
       }
 
       try {
         const uRes = await fetch("/api/users", { cache: "no-store" });
         if (uRes.ok) {
           const uData = await uRes.json();
-          const list = Array.isArray(uData) ? uData : uData.users;
-          if (active && Array.isArray(list) && list.length > 0) setUsers(list);
+          const list = Array.isArray(uData) ? uData : uData?.users;
+          if (active && Array.isArray(list)) {
+            setUsers(
+              list.map((u, idx) => ({
+                ...u,
+                id: u.id || u._id || `U-${idx + 1}`,
+                role: u.role || "Customer",
+                isBlocked: Boolean(u.isBlocked),
+              }))
+            );
+          }
         }
       } catch {
-        // Keep initial users
+        // Keep empty list if endpoint fails
       }
 
       try {
         const srvRes = await fetch("/api/services", { cache: "no-store" });
         if (srvRes.ok) {
           const srvData = await srvRes.json();
-          const list = Array.isArray(srvData) ? srvData : srvData.services;
-          if (active && Array.isArray(list) && list.length > 0) {
+          const list = Array.isArray(srvData) ? srvData : srvData?.services;
+          if (active && Array.isArray(list)) {
             setServices(
               list.map((item, idx) => ({
                 id: item._id || item.id || `SV-${idx + 1}`,
@@ -98,31 +131,31 @@ export default function AdminDashboardPage() {
           }
         }
       } catch {
-        // Keep initial services
+        // Keep empty list if endpoint fails
       }
 
       try {
         const bRes = await fetch("/api/bookings", { cache: "no-store" });
         if (bRes.ok) {
           const bData = await bRes.json();
-          const list = Array.isArray(bData) ? bData : bData.bookings || [];
+          const list = Array.isArray(bData) ? bData : bData?.bookings || [];
           if (active) setBookingsCount(list.length);
         }
       } catch {
-        // Keep default bookings count
+        // Keep 0 if endpoint fails
       }
 
       try {
         const tRes = await fetch("/api/transactions", { cache: "no-store" });
         if (tRes.ok) {
           const tData = await tRes.json();
-          const list = Array.isArray(tData) ? tData : tData.transactions;
-          if (active && Array.isArray(list) && list.length > 0) {
+          const list = Array.isArray(tData) ? tData : tData?.transactions;
+          if (active && Array.isArray(list)) {
             setTransactions(list);
           }
         }
       } catch {
-        // Keep initial transactions
+        // Keep empty list if endpoint fails
       }
     }
 
@@ -137,7 +170,8 @@ export default function AdminDashboardPage() {
     const okQ =
       !q ||
       String(u.name || "").toLowerCase().includes(q) ||
-      String(u.email || "").toLowerCase().includes(q);
+      String(u.email || "").toLowerCase().includes(q) ||
+      String(u.phoneNumber || "").toLowerCase().includes(q);
     const okR = roleFilter === "All" || u.role === roleFilter;
     return okQ && okR;
   });
@@ -153,8 +187,8 @@ export default function AdminDashboardPage() {
       // Keep local update synced
     }
 
-    setUsers(
-      users.map((u) => (u.id === userId ? { ...u, role: nextRole } : u))
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, role: nextRole } : u))
     );
     setNote(`Updated role of ${userId} to ${nextRole}.`);
   };
@@ -174,14 +208,17 @@ export default function AdminDashboardPage() {
       // Keep local update synced
     }
 
-    setUsers(
-      users.map((u) => (u.id === id ? { ...u, isBlocked: nextBlocked } : u))
+    setUsers((prev) =>
+      prev.map((u) => (u.id === id ? { ...u, isBlocked: nextBlocked } : u))
     );
     setNote(`Updated block status for ${id}.`);
   };
 
   const handleDeleteUser = async (userObj) => {
-    if (userObj.role === "Admin" || String(userObj.id) === String(currentUserId)) {
+    if (
+      userObj.role === "Admin" ||
+      (currentUserId && String(userObj.id) === String(currentUserId))
+    ) {
       setNote("Protected admin account cannot be deleted.");
       return;
     }
@@ -192,7 +229,7 @@ export default function AdminDashboardPage() {
       // Keep local update synced
     }
 
-    setUsers(users.filter((u) => u.id !== userObj.id));
+    setUsers((prev) => prev.filter((u) => u.id !== userObj.id));
     setNote(`Deleted user ${userObj.name} (${userObj.id}).`);
   };
 
@@ -207,7 +244,9 @@ export default function AdminDashboardPage() {
       // Keep local update synced
     }
 
-    setServices(services.map((s) => (s.id === id ? { ...s, status } : s)));
+    setServices((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, status } : s))
+    );
     setNote(`Service ${id} status set to ${status}.`);
   };
 
@@ -217,7 +256,7 @@ export default function AdminDashboardPage() {
     } catch {
       // Keep local update synced
     }
-    setServices(services.filter((x) => x.id !== id));
+    setServices((prev) => prev.filter((x) => x.id !== id));
     setNote(`Service ${id} removed.`);
   };
 
@@ -236,6 +275,20 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleSaveAdminProfile = () => {
+    try {
+      if (currentUserId) {
+        localStorage.setItem(
+          `wedplan_admin_profile_${currentUserId}`,
+          JSON.stringify({ name: adminName, image: adminAvatar })
+        );
+      }
+      setNote("Admin profile updated.");
+    } catch {
+      setNote("Could not save admin profile.");
+    }
+  };
+
   const pendingServicesCount = services.filter((s) => s.status === "Pending").length;
   const vendorCount = users.filter((u) => u.role === "Vendor").length;
   const customerCount = users.filter((u) => u.role === "Customer").length;
@@ -243,6 +296,7 @@ export default function AdminDashboardPage() {
     (sum, t) => sum + Number(t.amount || 0),
     0
   );
+
   return (
     <DashboardShell
       requiredRole="Admin"
@@ -326,7 +380,7 @@ export default function AdminDashboardPage() {
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder="Search by name, email, or phone..."
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               style={{ padding: 9, borderRadius: 8, border: "1px solid #d1d5db", minWidth: 220 }}
@@ -342,181 +396,193 @@ export default function AdminDashboardPage() {
               <option value="Admin">Admin</option>
             </select>
           </div>
-          <div style={{ display: "grid", gap: 10 }}>
-            {filteredUsers.map((u) => (
-              <div
-                key={u.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>{u.name}</strong> ({u.email}) —{" "}
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#0f3d6e" }}>
-                    {u.role}
-                  </span>
-                  <div style={{ fontSize: 12, color: "#6b7280" }}>
-                    Status: {u.isBlocked ? "Blocked" : "Active"}
+          {filteredUsers.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>No users found.</p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {filteredUsers.map((u) => (
+                <div
+                  key={u.id}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: 12,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{u.name}</strong> ({u.email || u.phoneNumber || "No contact"}) —{" "}
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "#0f3d6e" }}>
+                      {u.role}
+                    </span>
+                    <div style={{ fontSize: 12, color: "#6b7280" }}>
+                      Status: {u.isBlocked ? "Blocked" : "Active"}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                    <select
+                      value={u.role}
+                      onChange={(e) => handleRoleChange(u.id, e.target.value)}
+                      style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #d1d5db", fontSize: 12 }}
+                    >
+                      <option value="Customer">Customer</option>
+                      <option value="Vendor">Vendor</option>
+                      <option value="Admin">Admin</option>
+                    </select>
+                    {u.role !== "Admin" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => toggleBlock(u.id)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: 8,
+                            border: "none",
+                            background: u.isBlocked ? "#065f46" : "#dc2626",
+                            color: "#fff",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {u.isBlocked ? "Unblock" : "Block"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteUser(u)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: 8,
+                            border: "1px solid #fecaca",
+                            background: "#fef2f2",
+                            color: "#991b1b",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Delete
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                  <select
-                    value={u.role}
-                    onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                    style={{ padding: "6px 10px", borderRadius: 8, border: "1px solid #d1d5db", fontSize: 12 }}
-                  >
-                    <option value="Customer">Customer</option>
-                    <option value="Vendor">Vendor</option>
-                    <option value="Admin">Admin</option>
-                  </select>
-                  {u.role !== "Admin" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => toggleBlock(u.id)}
-                        style={{
-                          padding: "6px 12px",
-                          borderRadius: 8,
-                          border: "none",
-                          background: u.isBlocked ? "#065f46" : "#dc2626",
-                          color: "#fff",
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
-                      >
-                        {u.isBlocked ? "Unblock" : "Block"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteUser(u)}
-                        style={{
-                          padding: "6px 12px",
-                          borderRadius: 8,
-                          border: "1px solid #fecaca",
-                          background: "#fef2f2",
-                          color: "#991b1b",
-                          fontSize: 12,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
-                      >
-                        Delete
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {(tab === "overview" || tab === "services") && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
           <h2 style={{ margin: "0 0 12px", fontSize: 18, fontWeight: 800 }}>Manage Services</h2>
-          <div style={{ display: "grid", gap: 10 }}>
-            {services.map((s) => (
-              <div
-                key={s.id}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 10,
-                  padding: 12,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>{s.serviceName}</strong> — {s.vendor} ({s.category}) ·{" "}
-                  <strong>{s.status}</strong>
+          {services.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>No services found.</p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {services.map((s) => (
+                <div
+                  key={s.id}
+                  style={{
+                    display: "flex",
+                    flexWrap: "wrap",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: 12,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{s.serviceName}</strong> — {s.vendor} ({s.category}) ·{" "}
+                    <strong>{s.status}</strong>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      onClick={() => updateServiceStatus(s.id, "Approved")}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: 8,
+                        border: "none",
+                        background: "#065f46",
+                        color: "#fff",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => updateServiceStatus(s.id, "Rejected")}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: 8,
+                        border: "none",
+                        background: "#b45309",
+                        color: "#fff",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteService(s.id)}
+                      style={{
+                        padding: "6px 12px",
+                        borderRadius: 8,
+                        border: "none",
+                        background: "#dc2626",
+                        color: "#fff",
+                        fontSize: 12,
+                        fontWeight: 700,
+                        cursor: "pointer",
+                      }}
+                    >
+                      Delete
+                    </button>
+                  </div>
                 </div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button
-                    type="button"
-                    onClick={() => updateServiceStatus(s.id, "Approved")}
-                    style={{
-                      padding: "6px 12px",
-                      borderRadius: 8,
-                      border: "none",
-                      background: "#065f46",
-                      color: "#fff",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => updateServiceStatus(s.id, "Rejected")}
-                    style={{
-                      padding: "6px 12px",
-                      borderRadius: 8,
-                      border: "none",
-                      background: "#b45309",
-                      color: "#fff",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteService(s.id)}
-                    style={{
-                      padding: "6px 12px",
-                      borderRadius: 8,
-                      border: "none",
-                      background: "#dc2626",
-                      color: "#fff",
-                      fontSize: 12,
-                      fontWeight: 700,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
       {(tab === "overview" || tab === "transactions") && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
           <h2 style={{ margin: "0 0 12px", fontSize: 18, fontWeight: 800 }}>Platform Transactions</h2>
-          <div style={{ display: "grid", gap: 10 }}>
-            {transactions.map((t) => (
-              <div
-                key={t.id}
-                style={{
-                  padding: 12,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                  background: "#fafafa",
-                }}
-              >
-                <strong>{t.vendor}</strong> · Plan: {t.plan} · Amount: ৳
-                {Number(t.amount).toLocaleString()} · Status: <strong>{t.status}</strong> · Date:{" "}
-                {t.date}
-              </div>
-            ))}
-          </div>
+          {transactions.length === 0 ? (
+            <p style={{ margin: 0, fontSize: 14, color: "#6b7280" }}>No transactions yet.</p>
+          ) : (
+            <div style={{ display: "grid", gap: 10 }}>
+              {transactions.map((t, idx) => (
+                <div
+                  key={t.id || t._id || idx}
+                  style={{
+                    padding: 12,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                    background: "#fafafa",
+                  }}
+                >
+                  <strong>{t.vendor}</strong> · Plan: {t.plan} · Amount: ৳
+                  {Number(t.amount).toLocaleString()} · Status: <strong>{t.status}</strong> · Date:{" "}
+                  {t.date}
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -546,7 +612,7 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               disabled={uploadingAvatar}
-              onClick={() => setNote("Admin profile updated.")}
+              onClick={handleSaveAdminProfile}
               style={{
                 padding: "10px 16px",
                 borderRadius: 10,
