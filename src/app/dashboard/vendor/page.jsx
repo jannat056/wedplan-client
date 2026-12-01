@@ -393,17 +393,42 @@ export default function VendorDashboardPage() {
     }
   };
 
-  const handleSaveVendorProfile = () => {
+  const handleSaveVendorProfile = async () => {
+    setFeedback("");
+    setErrorText("");
     try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: businessName, image: profilePhoto }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setErrorText(data?.message || "Could not update vendor profile.");
+        return;
+      }
+
+      const savedName = data?.user?.name ?? businessName;
+      const savedPhoto = data?.user?.image ?? profilePhoto;
+      setBusinessName(savedName);
+      setProfilePhoto(savedPhoto);
+
       if (currentVendorId) {
         localStorage.setItem(
           `wedplan_vendor_profile_${currentVendorId}`,
-          JSON.stringify({ businessName, profilePhoto })
+          JSON.stringify({ businessName: savedName, profilePhoto: savedPhoto })
         );
       }
+
+      window.dispatchEvent(
+        new CustomEvent("wedplan:profile-updated", {
+          detail: { name: savedName, image: savedPhoto },
+        })
+      );
+
       setFeedback("Vendor business profile updated.");
     } catch {
-      setFeedback("Could not save vendor profile.");
+      setErrorText("Could not save vendor profile.");
     }
   };
 

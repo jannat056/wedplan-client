@@ -179,7 +179,7 @@ export default function CustomerDashboardPage() {
     }
   };
 
-const handleProfileSave = async (e) => {
+  const handleProfileSave = async (e) => {
     e.preventDefault();
     setStatusNote("");
     try {
@@ -203,6 +203,13 @@ const handleProfileSave = async (e) => {
         `wedplan_profile_${userKey}`,
         JSON.stringify({ name: savedName, image: savedImage })
       );
+
+      window.dispatchEvent(
+        new CustomEvent("wedplan:profile-updated", {
+          detail: { name: savedName, image: savedImage },
+        })
+      );
+
       setStatusNote("Customer profile updated (role remains unchanged).");
     } catch {
       setStatusNote("Could not save profile.");

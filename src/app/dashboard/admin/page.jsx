@@ -275,14 +275,38 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleSaveAdminProfile = () => {
+  const handleSaveAdminProfile = async () => {
+    setNote("");
     try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: adminName, image: adminAvatar }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setNote(data?.message || "Could not update admin profile.");
+        return;
+      }
+
+      const savedName = data?.user?.name ?? adminName;
+      const savedImage = data?.user?.image ?? adminAvatar;
+      setAdminName(savedName);
+      setAdminAvatar(savedImage);
+
       if (currentUserId) {
         localStorage.setItem(
           `wedplan_admin_profile_${currentUserId}`,
-          JSON.stringify({ name: adminName, image: adminAvatar })
+          JSON.stringify({ name: savedName, image: savedImage })
         );
       }
+
+      window.dispatchEvent(
+        new CustomEvent("wedplan:profile-updated", {
+          detail: { name: savedName, image: savedImage },
+        })
+      );
+
       setNote("Admin profile updated.");
     } catch {
       setNote("Could not save admin profile.");

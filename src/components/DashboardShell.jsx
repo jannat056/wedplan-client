@@ -24,6 +24,7 @@ const ROLE_MENUS = {
     { key: "users", label: "Manage Users" },
     { key: "services", label: "Manage Services" },
     { key: "transactions", label: "Transactions" },
+    { key: "profile", label: "Profile Settings" },
   ],
 };
 
@@ -47,6 +48,27 @@ export default function DashboardShell({
   const [user, setUser] = useState(null);
   const [checking, setChecking] = useState(true);
   const [forbidden, setForbidden] = useState(false);
+
+  useEffect(() => {
+    const onProfileUpdated = (event) => {
+      const updated = event?.detail;
+      if (!updated) return;
+      setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              name: updated.name ?? prev.name,
+              image: updated.image ?? prev.image,
+            }
+          : prev
+      );
+    };
+
+    window.addEventListener("wedplan:profile-updated", onProfileUpdated);
+    return () => {
+      window.removeEventListener("wedplan:profile-updated", onProfileUpdated);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -263,11 +285,39 @@ export default function DashboardShell({
               padding: 12,
               borderRadius: 12,
               background: "rgba(255,255,255,0.08)",
+              display: "flex",
+              alignItems: "center",
+              gap: 10,
             }}
           >
-            <div style={{ fontSize: 14, fontWeight: 700 }}>{user?.name || "WedPlan User"}</div>
-            <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 2 }}>
-              Role: {requiredRole}
+            {user?.image && (
+              <img
+                src={user.image}
+                alt={user?.name || "User"}
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 999,
+                  objectFit: "cover",
+                  flexShrink: 0,
+                }}
+              />
+            )}
+            <div style={{ minWidth: 0 }}>
+              <div
+                style={{
+                  fontSize: 14,
+                  fontWeight: 700,
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {user?.name || "WedPlan User"}
+              </div>
+              <div style={{ fontSize: 12, color: "#cbd5e1", marginTop: 2 }}>
+                Role: {requiredRole}
+              </div>
             </div>
           </div>
 
