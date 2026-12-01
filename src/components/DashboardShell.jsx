@@ -53,8 +53,20 @@ export default function DashboardShell({
 
     const verifyAccess = async () => {
       try {
+        let sessionUser = null;
+
         const { data: sessionData } = await authClient.getSession();
-        const sessionUser = sessionData?.user;
+        sessionUser = sessionData?.user || null;
+
+        if (!sessionUser) {
+          const phoneRes = await fetch("/api/auth/phone-session", {
+            cache: "no-store",
+          });
+          if (phoneRes.ok) {
+            const phoneData = await phoneRes.json();
+            sessionUser = phoneData?.user || null;
+          }
+        }
 
         if (!sessionUser) {
           if (active) {
@@ -106,6 +118,9 @@ export default function DashboardShell({
   const handleLogout = async () => {
     try {
       await authClient.signOut();
+      await fetch("/api/auth/phone-session", { method: "DELETE" });
+    } catch {
+      // Ignore logout cleanup errors
     } finally {
       router.push("/sign-in");
       router.refresh();
