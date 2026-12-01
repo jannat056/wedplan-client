@@ -176,8 +176,7 @@ export default function VendorDashboardPage() {
       active = false;
     };
   }, []);
-
-  const activeServicesCount = services.filter((s) => s.active).length;
+const activeServicesCount = services.filter((s) => s.active).length;
 
   const handleImageFileChange = async (e, target = "service") => {
     const file = e.target.files?.[0];
@@ -241,15 +240,19 @@ export default function VendorDashboardPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newItem),
       });
-      if (res.ok) {
-        const created = await res.json().catch(() => null);
-        if (created?.service || created?.id || created?._id) {
-          const srvObj = created.service || created;
-          newItem.id = srvObj.id || srvObj._id || newItem.id;
-        }
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorText(errData?.message || "Could not save service to server.");
+        return;
+      }
+      const created = await res.json().catch(() => null);
+      if (created?.service || created?.id || created?._id) {
+        const srvObj = created.service || created;
+        newItem.id = srvObj.id || srvObj._id || newItem.id;
       }
     } catch {
-      // Keep local state synced
+      setErrorText("Network error while adding service.");
+      return;
     }
 
     setServices((prev) => [newItem, ...prev]);
@@ -268,6 +271,8 @@ export default function VendorDashboardPage() {
   };
 
   const saveEditService = async (id) => {
+    setFeedback("");
+    setErrorText("");
     if (!editName.trim() || !editLocation.trim()) {
       setErrorText("Service name and location are required when updating.");
       return;
@@ -281,13 +286,19 @@ export default function VendorDashboardPage() {
     };
 
     try {
-      await fetch(`/api/services/${id}`, {
+      const res = await fetch(`/api/services/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedFields),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorText(errData?.message || "Could not update service.");
+        return;
+      }
     } catch {
-      // Keep local update synced
+      setErrorText("Network error while updating service.");
+      return;
     }
 
     setServices((prev) =>
@@ -302,11 +313,12 @@ export default function VendorDashboardPage() {
       )
     );
     setEditingId(null);
-    setErrorText("");
     setFeedback("Service details updated.");
   };
 
   const toggleServiceActive = async (srv) => {
+    setFeedback("");
+    setErrorText("");
     if (!srv.active && plan === "Free" && activeServicesCount >= 3) {
       setErrorText(
         "Free plan allows maximum 3 active services. Upgrade to Premium to activate more."
@@ -314,45 +326,66 @@ export default function VendorDashboardPage() {
       return;
     }
     const nextActive = !srv.active;
-    setErrorText("");
 
     try {
-      await fetch(`/api/services/${srv.id}`, {
+      const res = await fetch(`/api/services/${srv.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ active: nextActive }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorText(errData?.message || "Could not update service status.");
+        return;
+      }
     } catch {
-      // Keep local update synced
+      setErrorText("Network error while updating service status.");
+      return;
     }
 
     setServices((prev) =>
       prev.map((x) => (x.id === srv.id ? { ...x, active: nextActive } : x))
     );
+    setFeedback(`Service marked as ${nextActive ? "Active" : "Inactive"}.`);
   };
 
   const handleDeleteService = async (id) => {
+    setFeedback("");
+    setErrorText("");
     try {
-      await fetch(`/api/services/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/services/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorText(errData?.message || "Could not delete service.");
+        return;
+      }
     } catch {
-      // Keep local update synced
+      setErrorText("Network error while deleting service.");
+      return;
     }
     setServices((prev) => prev.filter((x) => x.id !== id));
     setFeedback(`Service ${id} removed.`);
   };
-
   const handleDecision = async (reqId, nextStatus) => {
+    setFeedback("");
+    setErrorText("");
     const target = requests.find((r) => r.id === reqId);
     if (!target || target.status !== "Pending") return;
 
     try {
-      await fetch(`/api/bookings/${reqId}`, {
+      const res = await fetch(`/api/bookings/${reqId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: nextStatus }),
       });
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        setErrorText(errData?.message || "Could not update booking status.");
+        return;
+      }
     } catch {
-      // Fallback to local update
+      setErrorText("Network error while updating booking request.");
+      return;
     }
 
     setRequests((prev) =>
@@ -374,20 +407,24 @@ export default function VendorDashboardPage() {
       const res = await fetch("/api/stripe/create-checkout-session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ plan: "Premium" }),
+        body: JSON.stringify({
+          plan: "Premium",
+          amount: 2500,
+          currency: "bdt",
+          vendorId: currentVendorId || undefined,
+          vendorName: businessName || "WedPlan Vendor",
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.url) {
         window.location.href = data.url;
         return;
       }
-      setPlan("Premium");
-      setFeedback(
-        "Premium Plan selected (connect /api/stripe/create-checkout-session & webhook for live Stripe confirmation)."
+      setErrorText(
+        data?.message || "Could not start Stripe checkout session."
       );
     } catch {
-      setPlan("Premium");
-      setFeedback("Premium Plan updated locally.");
+      setErrorText("Network error while starting Stripe checkout.");
     } finally {
       setUpgradingPlan(false);
     }

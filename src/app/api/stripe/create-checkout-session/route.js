@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 
 export async function POST(request) {
   try {
@@ -19,20 +19,54 @@ export async function POST(request) {
     if (!secretKey) {
       return NextResponse.json(
         {
-          sessionId: `cs_test_${Date.now()}`, url: `${origin}/dashboard/vendor?tab=subscription&checkout=simulated&plan=${encodeURIComponent( plan )}`, simulated: true, }, { status: 200 } ); }  const params = new URLSearchParams(); params.append("mode", "payment"); params.append( "success_url", `${origin}/dashboard/vendor?tab=subscription&checkout=success&session_id={CHECKOUT_SESSION_ID}`
+          sessionId: `cs_test_${Date.now()}`,
+          url: `${origin}/dashboard/vendor?tab=subscription&checkout=simulated&plan=${encodeURIComponent(
+            plan
+          )}`,
+          simulated: true,
+        },
+        { status: 200 }
+      );
+    }
+
+    const params = new URLSearchParams();
+    params.append("mode", "payment");
+    params.append(
+      "success_url",
+      `${origin}/dashboard/vendor?tab=subscription&checkout=success&session_id={CHECKOUT_SESSION_ID}`
     );
     params.append(
       "cancel_url",
-      `${origin}/dashboard/vendor?tab=subscription&checkout=cancelled` ); params.append("line_items[0][price_data][currency]", currency); params.append( "line_items[0][price_data][product_data][name]", `WedPlan ${plan} Subscription`
+      `${origin}/dashboard/vendor?tab=subscription&checkout=cancelled`
+    );
+    params.append("line_items[0][price_data][currency]", currency);
+    params.append(
+      "line_items[0][price_data][product_data][name]",
+      `WedPlan ${plan} Subscription`
     );
     params.append(
       "line_items[0][price_data][product_data][description]",
-      `Vendor listing upgrade for ${vendorName}` ); params.append("line_items[0][price_data][unit_amount]", String(amount * 100)); params.append("line_items[0][quantity]", "1"); params.append("metadata[vendorName]", vendorName); params.append("metadata[vendorEmail]", vendorEmail); params.append("metadata[plan]", plan); params.append("metadata[amount]", String(amount));  if (vendorEmail) { params.append("customer_email", vendorEmail); }  const stripeRes = await fetch( "https://api.stripe.com/v1/checkout/sessions", { method: "POST", headers: { Authorization: `Bearer ${secretKey}`,
-          "Content-Type": "application/x-www-form-urlencoded",
-        },
-        body: params.toString(),
-      }
+      `Vendor listing upgrade for ${vendorName}`
     );
+    params.append("line_items[0][price_data][unit_amount]", String(amount * 100));
+    params.append("line_items[0][quantity]", "1");
+    params.append("metadata[vendorName]", vendorName);
+    params.append("metadata[vendorEmail]", vendorEmail);
+    params.append("metadata[plan]", plan);
+    params.append("metadata[amount]", String(amount));
+
+    if (vendorEmail) {
+      params.append("customer_email", vendorEmail);
+    }
+
+    const stripeRes = await fetch("https://api.stripe.com/v1/checkout/sessions", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${secretKey}`,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body: params.toString(),
+    });
 
     const session = await stripeRes.json();
 

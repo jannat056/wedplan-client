@@ -1,79 +1,132 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
+import crypto from "crypto";
+import { MongoClient } from "mongodb";
 
-function getGlobalTransactionsStore() {
-  if (!globalThis.__wedplanTransactionsStore) {
-    globalThis.__wedplanTransactionsStore = [
-      {
-        id: "TX-901",
-        vendor: "Momo Inn Resort",
-        plan: "Premium",
-        amount: 2500,
-        status: "Succeeded",
-        date: "2026-11-22",
-      },
-    ];
+const uri = process.env.MONGODB_URI;
+const globalForMongo = globalThis;
+
+function getClientPromise() {
+  if (!uri) throw new Error("MONGODB_URI is missing in .env.local");
+  if (!globalForMongo._wedplanMongoClientPromise) {
+    const client = new MongoClient(uri);
+    globalForMongo._wedplanMongoClientPromise = client.connect();
   }
-  return globalThis.__wedplanTransactionsStore;
+  return globalForMongo._wedplanMongoClientPromise;
 }
+
+async function getDb() {
+  const client = await getClientPromise();
+  return client.db(process.env.MONGODB_DB_NAME || "wedplan_db");
+}
+
+function verifyStripeSignature(rawBody, sigHeader, secret) {
+  if (!rawBody || !sigHeader || !secret) return false;
+
+  const parts = sigHeader.split(",").map((p) => p.trim());
+  const timestampPart = parts.find((p) => p.startsWith("t="));
+  const v1Signatures = parts
+    .filter((p) => p.startsWith("v1="))
+    .map((p) => p.slice(3));
+
+  if (!timestampPart || v1Signatures.length === 0) return false;
+
+  const timestamp = timestampPart.slice(2);
+  const signedPayload = `${timestamp}.${rawBody}`;
+  const expectedSig = crypto
+    .createHmac("sha256", secret)
+    .update(signedPayload, "utf8")
+    .digest("hex");
+
+  const expectedBuf = Buffer.from(expectedSig, "utf8");
+
+  return v1Signatures.some((sig) => {
+    const sigBuf = Buffer.from(sig, "utf8");
+    if (sigBuf.length !== expectedBuf.length) return false;
+    return crypto.timingSafeEqual(sigBuf, expectedBuf);
+  });
+}
+
 export async function POST(request) {
   try {
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      return NextResponse.json(
+        { message: "STRIPE_WEBHOOK_SECRET is not configured." },
+        { status: 500 }
+      );
+    }
+
     const rawBody = await request.text();
-    const signature = request.headers.get("stripe-signature");
+    const sigHeader = request.headers.get("stripe-signature");
 
-    if (process.env.STRIPE_WEBHOOK_SECRET && !signature) {
+    if (!verifyStripeSignature(rawBody, sigHeader, webhookSecret)) {
       return NextResponse.json(
-        { message: "Missing Stripe signature header" },
+        { message: "Invalid Stripe webhook signature." },
         { status: 400 }
       );
     }
 
-    let event;
-    try {
-      event = JSON.parse(rawBody);
-    } catch {
-      return NextResponse.json(
-        { message: "Invalid webhook payload" },
-        { status: 400 }
+    const event = JSON.parse(rawBody);
+
+    if (event.type === "checkout.session.completed") {
+      const session = event.data?.object || {};
+      const metadata = session.metadata || {};
+      const plan = metadata.plan || "Premium";
+      const vendorEmail = metadata.vendorEmail || session.customer_email || "";
+      const vendorId = metadata.vendorId || "";
+      const amount =
+        typeof session.amount_total === "number"
+          ? session.amount_total / 100
+          : Number(metadata.amount || 2500);
+      const currency = (session.currency || metadata.currency || "bdt").toUpperCase();
+
+      const db = await getDb();
+      const transactionsCol = db.collection("transactions");
+      const usersCol = db.collection("user");
+
+      await transactionsCol.updateOne(
+        { stripeSessionId: session.id },
+        {
+          $setOnInsert: {
+            stripeSessionId: session.id,
+            vendorId: vendorId || null,
+            vendorEmail: vendorEmail || null,
+            vendor: metadata.vendorName || vendorEmail || "WedPlan Vendor",
+            plan,
+            amount,
+            currency,
+            status: "Paid",
+            createdAt: new Date(),
+          },
+        },
+        { upsert: true }
       );
-    }
 
-    const eventType = event?.type || "";
-    const session = event?.data?.object || {};
-    const metadata = session?.metadata || {};
+      const userFilter = vendorId
+        ? { id: vendorId }
+        : vendorEmail
+        ? { email: vendorEmail }
+        : null;
 
-    if (
-      eventType === "checkout.session.completed" ||
-      eventType === "invoice.paid"
-    ) {
-      const store = getGlobalTransactionsStore();
-      const amountTotal =
-        Number(metadata.amount) ||
-        (typeof session.amount_total === "number"
-          ? Math.round(session.amount_total / 100)
-          : 2500);
+      if (userFilter) {
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 30);
 
-      const tx = {
-        id: session.id || `TX-${Date.now().toString().slice(-5)}`,
-        vendor:
-          metadata.vendorName ||
-          session.customer_email ||
-          "WedPlan Premium Vendor",
-        plan: metadata.plan || "Premium",
-        amount: amountTotal,
-        status: "Succeeded",
-        date: new Date().toISOString().slice(0, 10),
-      };
-
-      const exists = store.some((item) => item.id === tx.id);
-      if (!exists) {
-        store.unshift(tx);
+        await usersCol.updateOne(userFilter, {
+          $set: {
+            subscriptionPlan: plan,
+            subscriptionExpiresAt: expiresAt,
+            updatedAt: new Date(),
+          },
+        });
       }
     }
 
     return NextResponse.json({ received: true }, { status: 200 });
-  } catch (error) {
+  } catch (err) {
+    console.error("Stripe webhook error:", err);
     return NextResponse.json(
-      { message: error.message || "Webhook processing failed" },
+      { message: "Webhook handling failed." },
       { status: 500 }
     );
   }
