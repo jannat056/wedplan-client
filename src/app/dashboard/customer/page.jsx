@@ -179,12 +179,29 @@ export default function CustomerDashboardPage() {
     }
   };
 
-  const handleProfileSave = (e) => {
+const handleProfileSave = async (e) => {
     e.preventDefault();
+    setStatusNote("");
     try {
+      const res = await fetch("/api/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: profileName, image: profileImage }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatusNote(data?.message || "Could not save profile.");
+        return;
+      }
+
+      const savedName = data?.user?.name ?? profileName;
+      const savedImage = data?.user?.image ?? profileImage;
+      setProfileName(savedName);
+      setProfileImage(savedImage);
+
       localStorage.setItem(
         `wedplan_profile_${userKey}`,
-        JSON.stringify({ name: profileName, image: profileImage })
+        JSON.stringify({ name: savedName, image: savedImage })
       );
       setStatusNote("Customer profile updated (role remains unchanged).");
     } catch {
