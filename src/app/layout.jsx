@@ -1,15 +1,15 @@
-import "./globals.css";
-
-export const metadata = {
-  title: "WedPlan | Wedding Planning & Local Payments",
-  description: "Wedding planning platform for Bangladesh with local payments",
-};
+import Navbar from "@/components/Navbar";
+import Footer from "@/components/Footer";
+import ToastProvider from "@/components/ToastProvider";
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
-        {children}
+      <body style={{ margin: 0, background: "#f9fafb" }}>
+        <Navbar />
+        <div style={{ minHeight: "70vh" }}>{children}</div>
+        <Footer />
+        <ToastProvider />
       </body>
     </html>
   );

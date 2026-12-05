@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { MongoClient, ObjectId } from "mongodb";
 
+export const runtime = "nodejs";
+
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;
 
 function getClientPromise() {
-  if (!uri) return null;
+  if (!uri) throw new Error("MONGODB_URI is missing in .env.local");
   if (!globalForMongo._wedplanMongoClientPromise) {
     const client = new MongoClient(uri);
     globalForMongo._wedplanMongoClientPromise = client.connect();
@@ -13,156 +15,170 @@ function getClientPromise() {
   return globalForMongo._wedplanMongoClientPromise;
 }
 
-async function getBookingsCollection() {
-  const clientPromise = getClientPromise();
-  if (!clientPromise) return null;
-  const client = await clientPromise;
-  return client
-    .db(process.env.MONGODB_DB_NAME || "wedplan_db")
-    .collection("bookings");
+async function getDb() {
+  const client = await getClientPromise();
+  return client.db(process.env.MONGODB_DB_NAME || "wedplan_db");
 }
 
 function buildBookingFilter(id) {
   const cleanId = String(id || "").trim();
   if (!cleanId) return null;
+
+  const conditions = [{ id: cleanId }];
   if (ObjectId.isValid(cleanId) && String(new ObjectId(cleanId)) === cleanId) {
-    return { $or: [{ _id: new ObjectId(cleanId) }, { id: cleanId }] };
+    conditions.push({ _id: new ObjectId(cleanId) });
   }
-  return { id: cleanId };
+  return { $or: conditions };
 }
 
-function serializeBooking(doc) {
-  if (!doc) return null;
-  const { _id, ...rest } = doc;
-  return {
-    ...rest,
-    id: rest.id || String(_id),
-    _id: String(_id),
-  };
-}
+function isSameCustomer(booking, actorId, actorEmail) {
+  const cleanActorId = String(actorId || "").trim().toLowerCase();
+  const cleanActorEmail = String(actorEmail || "").trim().toLowerCase();
+  const bookingCustomerId = String(booking?.customerId || "").trim().toLowerCase();
+  const bookingCustomerEmail = String(booking?.customerEmail || "").trim().toLowerCase();
 
-export async function GET(_request, context) {
-  try {
-    const { id } = await context.params;
-    const filter = buildBookingFilter(id);
-    if (!filter) {
-      return NextResponse.json({ message: "Invalid booking ID" }, { status: 400 });
-    }
-
-    const col = await getBookingsCollection();
-    if (!col) {
-      return NextResponse.json(
-        { message: "Database is not configured" },
-        { status: 500 }
-      );
-    }
-
-    const doc = await col.findOne(filter);
-    if (!doc) {
-      return NextResponse.json({ message: "Booking not found" }, { status: 404 });
-    }
-
-    return NextResponse.json(
-      { booking: serializeBooking(doc) },
-      { status: 200 }
-    );
-  } catch (error) {
-    return NextResponse.json(
-      { message: error.message || "Failed to load booking" },
-      { status: 500 }
-    );
+  if (cleanActorId && bookingCustomerId && cleanActorId === bookingCustomerId) {
+    return true;
   }
+  if (cleanActorEmail && bookingCustomerEmail && cleanActorEmail === bookingCustomerEmail) {
+    return true;
+  }
+  if (cleanActorEmail && bookingCustomerId && cleanActorEmail === bookingCustomerId) {
+    return true;
+  }
+  return false;
 }
 
 export async function PATCH(request, context) {
   try {
-    const { id } = await context.params;
-    const filter = buildBookingFilter(id);
+    const params = await context.params;
+    const bookingId = params?.id;
+    const filter = buildBookingFilter(bookingId);
+
     if (!filter) {
-      return NextResponse.json({ message: "Invalid booking ID" }, { status: 400 });
+      return NextResponse.json({ message: "Invalid booking ID." }, { status: 400 });
     }
 
     const body = await request.json().catch(() => ({}));
-    const nextStatus = String(body.status || "").trim();
+    const action = String(body.action || body.status || "").trim().toLowerCase();
+    const actorId = body.customerId || body.userId || "";
+    const actorEmail = body.customerEmail || body.email || "";
 
-    if (!["Accepted", "Rejected"].includes(nextStatus)) {
-      return NextResponse.json(
-        { message: "Status must be either 'Accepted' or 'Rejected'." },
-        { status: 400 }
-      );
+    const db = await getDb();
+    const bookingsCol = db.collection("bookings");
+    const booking = await bookingsCol.findOne(filter);
+
+    if (!booking) {
+      return NextResponse.json({ message: "Booking not found." }, { status: 404 });
     }
 
-    const col = await getBookingsCollection();
-    if (!col) {
-      return NextResponse.json(
-        { message: "Database is not configured" },
-        { status: 500 }
-      );
-    }
+    if (action === "cancel" || action === "cancelled") {
+      if (!isSameCustomer(booking, actorId, actorEmail)) {
+        return NextResponse.json(
+          { message: "Forbidden: You cannot cancel another customer's booking." },
+          { status: 403 }
+        );
+      }
 
-    const existing = await col.findOne(filter);
-    if (!existing) {
-      return NextResponse.json({ message: "Booking not found" }, { status: 404 });
-    }
+      const currentStatus = String(booking.status || "Pending");
+      if (currentStatus !== "Pending") {
+        return NextResponse.json(
+          {
+            message: `Cannot cancel a booking that is already ${currentStatus}. Only Pending bookings can be cancelled.`,
+          },
+          { status: 400 }
+        );
+      }
 
-    const currentStatus = String(existing.status || "Pending");
-    if (currentStatus !== "Pending") {
-      return NextResponse.json(
+      await bookingsCol.updateOne(
+        { _id: booking._id },
         {
-          message: `Booking is already '${currentStatus}' and cannot be changed.`,
-        },
-        { status: 409 }
+          $set: {
+            status: "Cancelled",
+            cancelledAt: new Date(),
+            updatedAt: new Date(),
+          },
+        }
+      );
+
+      const updated = await bookingsCol.findOne({ _id: booking._id });
+      return NextResponse.json(
+        { message: "Booking cancelled successfully.", booking: updated },
+        { status: 200 }
       );
     }
 
-    const result = await col.findOneAndUpdate(
-      { _id: existing._id },
-      { $set: { status: nextStatus, updatedAt: new Date() } },
-      { returnDocument: "after" }
-    );
-
-    const updatedDoc = result?.value || result;
     return NextResponse.json(
-      { booking: serializeBooking(updatedDoc) },
-      { status: 200 }
+      { message: "Unsupported booking update action." },
+      { status: 400 }
     );
   } catch (error) {
+    console.error("PATCH /api/bookings/[id] error:", error);
     return NextResponse.json(
-      { message: error.message || "Failed to update booking" },
+      { message: error.message || "Failed to update booking." },
       { status: 500 }
     );
   }
 }
 
-export async function DELETE(_request, context) {
+export async function DELETE(request, context) {
   try {
-    const { id } = await context.params;
-    const filter = buildBookingFilter(id);
+    const params = await context.params;
+    const bookingId = params?.id;
+    const filter = buildBookingFilter(bookingId);
+
     if (!filter) {
-      return NextResponse.json({ message: "Invalid booking ID" }, { status: 400 });
+      return NextResponse.json({ message: "Invalid booking ID." }, { status: 400 });
     }
 
-    const col = await getBookingsCollection();
-    if (!col) {
+    const { searchParams } = new URL(request.url);
+    const actorId = searchParams.get("customerId") || "";
+    const actorEmail = searchParams.get("customerEmail") || "";
+
+    const db = await getDb();
+    const bookingsCol = db.collection("bookings");
+    const booking = await bookingsCol.findOne(filter);
+
+    if (!booking) {
+      return NextResponse.json({ message: "Booking not found." }, { status: 404 });
+    }
+
+    if (!isSameCustomer(booking, actorId, actorEmail)) {
       return NextResponse.json(
-        { message: "Database is not configured" },
-        { status: 500 }
+        { message: "Forbidden: You cannot cancel another customer's booking." },
+        { status: 403 }
       );
     }
 
-    const existing = await col.findOne(filter);
-    if (!existing) {
-      return NextResponse.json({ message: "Booking not found" }, { status: 404 });
+    const currentStatus = String(booking.status || "Pending");
+    if (currentStatus !== "Pending") {
+      return NextResponse.json(
+        {
+          message: `Cannot cancel a booking that is already ${currentStatus}. Only Pending bookings can be cancelled.`,
+        },
+        { status: 400 }
+      );
     }
 
-    await col.deleteOne({ _id: existing._id });
+    await bookingsCol.updateOne(
+      { _id: booking._id },
+      {
+        $set: {
+          status: "Cancelled",
+          cancelledAt: new Date(),
+          updatedAt: new Date(),
+        },
+      }
+    );
+
     return NextResponse.json(
-      { deleted: serializeBooking(existing) },
+      { message: "Booking cancelled successfully.", status: "Cancelled" },
       { status: 200 }
     );
   } catch (error) {
+    console.error("DELETE /api/bookings/[id] error:", error);
     return NextResponse.json(
-      { message: error.message || "Failed to delete booking" },
+      { message: error.message || "Failed to cancel booking." },
       { status: 500 }
     );
   }

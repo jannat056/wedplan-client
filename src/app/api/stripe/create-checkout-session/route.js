@@ -8,6 +8,7 @@ export async function POST(request) {
       process.env.NEXT_PUBLIC_APP_URL ||
       "http://localhost:3000";
 
+    const vendorId = body.vendorId || "";
     const vendorName = body.vendorName || "WedPlan Vendor";
     const vendorEmail = body.vendorEmail || "";
     const plan = body.plan || "Premium";
@@ -48,8 +49,12 @@ export async function POST(request) {
       "line_items[0][price_data][product_data][description]",
       `Vendor listing upgrade for ${vendorName}`
     );
-    params.append("line_items[0][price_data][unit_amount]", String(amount * 100));
+    params.append(
+      "line_items[0][price_data][unit_amount]",
+      String(Math.max(100, Math.round(amount * 100)))
+    );
     params.append("line_items[0][quantity]", "1");
+    params.append("metadata[vendorId]", vendorId);
     params.append("metadata[vendorName]", vendorName);
     params.append("metadata[vendorEmail]", vendorEmail);
     params.append("metadata[plan]", plan);
