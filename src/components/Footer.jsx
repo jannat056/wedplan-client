@@ -1,11 +1,16 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 export default function Footer() {
   const pathname = usePathname();
+  const [year, setYear] = useState(2026);
+
+  useEffect(() => {
+    setYear(new Date().getFullYear());
+  }, []);
 
   if (pathname?.startsWith("/dashboard")) {
     return null;
@@ -123,7 +128,7 @@ export default function Footer() {
           color: "#94a3b8",
         }}
       >
-        © {new Date().getFullYear()} WedPlan. All rights reserved.
+        © {year} WedPlan. All rights reserved.
       </div>
     </footer>
   );

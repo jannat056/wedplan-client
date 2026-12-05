@@ -96,84 +96,13 @@ const HOW_IT_WORKS_STEPS = [
     desc: "Track booking status updates and coordinate everything in one organized place.",
   },
 ];
+
 const styles = {
   page: {
     minHeight: "100vh",
     backgroundColor: "#ffffff",
     color: "#1f2937",
     fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
-  },
-  header: {
-    position: "sticky",
-    top: 0,
-    zIndex: 30,
-    backgroundColor: "rgba(255, 255, 255, 0.96)",
-    backdropFilter: "blur(8px)",
-    borderBottom: "1px solid #e5e7eb",
-    padding: "13px 24px",
-  },
-  headerInner: {
-    maxWidth: "1220px",
-    margin: "0 auto",
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: "16px",
-  },
-  brandWrap: {
-    display: "flex",
-    alignItems: "center",
-    gap: "6px",
-    textDecoration: "none",
-  },
-  brandText: {
-    fontSize: "24px",
-    fontWeight: 900,
-    letterSpacing: "0.08em",
-    color: "#111827",
-    textTransform: "uppercase",
-  },
-  brandHearts: {
-    fontSize: "15px",
-    color: "#0f3d6e",
-    letterSpacing: "-2px",
-  },
-  navCenter: {
-    display: "flex",
-    flexWrap: "wrap",
-    alignItems: "center",
-    gap: "20px",
-    fontSize: "14px",
-    fontWeight: 600,
-    color: "#374151",
-  },
-  navLink: {
-    color: "#374151",
-    textDecoration: "none",
-  },
-  rightAuth: {
-    display: "flex",
-    alignItems: "center",
-    gap: "12px",
-    fontSize: "13px",
-    color: "#374151",
-  },
-  loginLink: {
-    color: "#111827",
-    fontWeight: 700,
-    textDecoration: "underline",
-  },
-  getStartedBtn: {
-    backgroundColor: "#0f3d6e",
-    color: "#ffffff",
-    textDecoration: "none",
-    padding: "9px 18px",
-    borderRadius: "999px",
-    fontWeight: 700,
-    fontSize: "13px",
-    border: "none",
-    cursor: "pointer",
   },
   promoStrip: {
     backgroundColor: "#0a2e54",
@@ -228,11 +157,6 @@ const styles = {
     borderTop: "1px solid #e5e7eb",
     borderBottom: "1px solid #e5e7eb",
   },
-  footer: {
-    backgroundColor: "#082544",
-    color: "#e5e7eb",
-    padding: "48px 24px 28px",
-  },
 };
 
 function mapFallbackFeaturedServices() {
@@ -248,26 +172,13 @@ function mapFallbackFeaturedServices() {
     isActive: true,
   }));
 }
+
 export default function WedPlanHomePage() {
   const [services, setServices] = useState([]);
   const [loadingServices, setLoadingServices] = useState(true);
-  const [currentUser, setCurrentUser] = useState(null);
 
   useEffect(() => {
     let active = true;
-
-    async function loadSession() {
-      try {
-        const res = await fetch("/api/auth/get-session", { cache: "no-store" });
-        if (!res.ok) return;
-        const data = await res.json();
-        if (active && data?.user) {
-          setCurrentUser(data.user);
-        }
-      } catch {
-        // Ignore session fetch errors for public visitors
-      }
-    }
 
     async function loadFeaturedServices() {
       setLoadingServices(true);
@@ -300,7 +211,6 @@ export default function WedPlanHomePage() {
       }
     }
 
-    loadSession();
     loadFeaturedServices();
 
     return () => {
@@ -308,76 +218,8 @@ export default function WedPlanHomePage() {
     };
   }, []);
 
-  async function handleLogout() {
-    try {
-      await fetch("/api/auth/sign-out", { method: "POST" });
-    } finally {
-      setCurrentUser(null);
-      window.location.href = "/";
-    }
-  }
-
   return (
     <div style={styles.page}>
-      <header style={styles.header}>
-        <div style={styles.headerInner}>
-          <Link href="/" style={styles.brandWrap}>
-            <span style={styles.brandText}>WEDPLAN</span>
-            <span style={styles.brandHearts}>♡ ♡</span>
-          </Link>
-
-          <nav style={styles.navCenter}>
-            <Link href="/" style={styles.navLink}>
-              Home
-            </Link>
-            <Link href="/services" style={styles.navLink}>
-              Browse Services
-            </Link>
-            <Link href="/venues" style={styles.navLink}>
-              Venues
-            </Link>
-            <Link href="/planning-tools" style={styles.navLink}>
-              Planning Tools
-            </Link>
-          </nav>
-
-          <div style={styles.rightAuth}>
-            {currentUser ? (
-              <>
-                <span style={{ fontWeight: 600 }}>
-                  {currentUser.name || currentUser.email}
-                </span>
-                <Link href="/dashboard" style={styles.loginLink}>
-                  Dashboard
-                </Link>
-                <Link href="/profile" style={styles.navLink}>
-                  Profile Settings
-                </Link>
-                <button
-                  type="button"
-                  onClick={handleLogout}
-                  style={styles.getStartedBtn}
-                >
-                  Logout
-                </button>
-              </>
-            ) : (
-              <>
-                <span>
-                  Already have an account?{" "}
-                  <Link href="/sign-in" style={styles.loginLink}>
-                    Sign In
-                  </Link>
-                </span>
-                <Link href="/signup" style={styles.getStartedBtn}>
-                  Sign Up
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </header>
-
       <div style={styles.promoStrip}>
         <div style={styles.promoInner}>
           <span style={styles.promoBadge}>WedPlan</span>
@@ -629,6 +471,7 @@ export default function WedPlanHomePage() {
           )}
         </div>
       </section>
+
       <section style={styles.section}>
         <h2 style={{ margin: "0 0 6px", fontSize: 28, fontWeight: 800 }}>
           Wedding Service Categories
@@ -744,74 +587,6 @@ export default function WedPlanHomePage() {
           ))}
         </div>
       </section>
-
-      <footer style={styles.footer}>
-        <div
-          style={{
-            maxWidth: 1220,
-            margin: "0 auto",
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-            gap: 24,
-          }}
-        >
-          <div>
-            <div style={{ fontSize: 22, fontWeight: 900, letterSpacing: "0.08em" }}>
-              WEDPLAN ♡ ♡
-            </div>
-            <p style={{ margin: "8px 0 0", fontSize: 13, color: "#cbd5e1", lineHeight: 1.55 }}>
-              Complete wedding planning platform connecting couples, vendors, and venues across all 64 districts.
-            </p>
-          </div>
-
-          <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
-            <strong style={{ color: "#ffffff" }}>Navigation</strong>
-            <Link href="/" style={{ color: "#cbd5e1", textDecoration: "none" }}>
-              Home
-            </Link>
-            <Link href="/services" style={{ color: "#cbd5e1", textDecoration: "none" }}>
-              Browse Services
-            </Link>
-            <Link href="/venues" style={{ color: "#cbd5e1", textDecoration: "none" }}>
-              Venues
-            </Link>
-            <Link href="/planning-tools" style={{ color: "#cbd5e1", textDecoration: "none" }}>
-              Planning Tools
-            </Link>
-          </div>
-
-          <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
-            <strong style={{ color: "#ffffff" }}>Contact &amp; Social</strong>
-            <span style={{ color: "#cbd5e1" }}>support@wedplan.bd</span>
-            <span style={{ color: "#cbd5e1" }}>+880 1700-000000</span>
-            <div style={{ display: "flex", gap: 12 }}>
-              <a href="https://facebook.com" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "none" }}>
-                Facebook
-              </a>
-              <a href="https://instagram.com" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "none" }}>
-                Instagram
-              </a>
-              <a href="https://linkedin.com" target="_blank" rel="noreferrer" style={{ color: "#93c5fd", textDecoration: "none" }}>
-                LinkedIn
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div
-          style={{
-            maxWidth: 1220,
-            margin: "28px auto 0",
-            paddingTop: 18,
-            borderTop: "1px solid rgba(255,255,255,0.14)",
-            fontSize: 12,
-            color: "#94a3b8",
-            textAlign: "center",
-          }}
-        >
-        © 2026 WedPlan. All rights reserved.
-        </div>
-      </footer>
     </div>
   );
 }

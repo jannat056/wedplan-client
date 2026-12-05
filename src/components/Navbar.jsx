@@ -476,8 +476,7 @@ export default function Navbar() {
           )}
         </div>
       )}
-
-      <style jsx>{`
+        <style>{`
         @media (max-width: 768px) {
           .wedplan-desktop-nav {
             display: none !important;
@@ -487,6 +486,7 @@ export default function Navbar() {
           }
         }
       `}</style>
+      
     </header>
   );
 }
