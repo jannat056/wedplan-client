@@ -1,60 +1,61 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ALL_VENUES } from "@/data/venues";
+import { apiRequest } from "@/lib/api";
 
 const SERVICE_CATEGORIES = [
   {
     name: "Photography & Videography",
-    icon: "📷",
+    icon: "ðŸ“·",
     desc: "Candid wedding moments, cinematic films & drone shoots.",
   },
   {
     name: "Wedding Venues",
-    icon: "🏛️",
+    icon: "ðŸ›ï¸",
     desc: "Banquet halls, resorts & gardens across 64 districts.",
   },
   {
     name: "Decoration & Florist",
-    icon: "💐",
+    icon: "ðŸ’",
     desc: "Stage styling, floral arches, lighting & mandap decor.",
   },
   {
     name: "Catering Services",
-    icon: "🍽️",
+    icon: "ðŸ½ï¸",
     desc: "Traditional feasts, live stations & custom wedding menus.",
   },
   {
     name: "Makeup & Styling",
-    icon: "💄",
+    icon: "ðŸ’„",
     desc: "Bridal makeup, hair styling, mehendi & grooming artists.",
   },
   {
     name: "Wedding Fashion",
-    icon: "👗",
+    icon: "ðŸ‘—",
     desc: "Bridal lehengas, sherwanis, sarees & custom attire.",
   },
 ];
 
 const HERO_SHORTCUTS = [
   {
-    title: "Browse Services →",
+    title: "Browse Services â†’",
     desc: "Explore verified wedding services with search & filters.",
     href: "/services",
   },
   {
-    title: "Venues (64 Districts) →",
+    title: "Venues (64 Districts) â†’",
     desc: "Discover top reception venues including Momo Inn & Naz Garden.",
     href: "/venues",
   },
   {
-    title: "Planning Tools →",
+    title: "Planning Tools â†’",
     desc: "Manage wedding checklist, guest count & budget smoothly.",
     href: "/planning-tools",
   },
   {
-    title: "Bookings & Payments →",
+    title: "Bookings & Payments â†’",
     desc: "Track booking requests and pay securely.",
     href: "/bookings",
   },
@@ -365,7 +366,7 @@ export default function WedPlanHomePage() {
                 fontWeight: 700,
               }}
             >
-              Browse All Services →
+              Browse All Services â†’
             </Link>
           </div>
 
@@ -447,7 +448,7 @@ export default function WedPlanHomePage() {
                       }}
                     >
                       <span style={{ fontSize: 15, fontWeight: 800, color: "#0f3d6e" }}>
-                        ৳{Number(srv.price || 0).toLocaleString()}
+                        à§³{Number(srv.price || 0).toLocaleString()}
                       </span>
                       <Link
                         href={`/services/${serviceId}`}
