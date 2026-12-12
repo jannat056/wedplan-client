@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
+import { apiRequest } from "@/lib/api";
 
 async function uploadProfileImageToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
@@ -25,10 +26,12 @@ async function uploadProfileImageToImgBB(file) {
 export default function CustomerDashboardPage() {
   const [tab, setTab] = useState("overview");
   const [currentUser, setCurrentUser] = useState(null);
+  const [authToken, setAuthToken] = useState("");
   const [bookings, setBookings] = useState([]);
   const [profileName, setProfileName] = useState("");
   const [profileImage, setProfileImage] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [payingBookingId, setPayingBookingId] = useState("");
   const [statusNote, setStatusNote] = useState("");
 
   useEffect(() => {
@@ -67,6 +70,35 @@ export default function CustomerDashboardPage() {
         sessionUser.id || sessionUser.email || sessionUser.phoneNumber || "guest";
       setCurrentUser(sessionUser);
 
+      let syncedToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "";
+
+      try {
+        const syncRes = await apiRequest("/api/auth/sync", {
+          method: "POST",
+          body: {
+            name: sessionUser.name || sessionUser.email || "Customer",
+            email: sessionUser.email || "",
+            phoneNumber: sessionUser.phoneNumber || sessionUser.phone || "",
+            role: sessionUser.role || "Customer",
+          },
+        });
+        if (syncRes?.token) {
+          syncedToken = syncRes.token;
+          if (typeof window !== "undefined") {
+            localStorage.setItem("wedplan_token", syncedToken);
+          }
+        }
+      } catch {
+        // Keep existing token if sync fails
+      }
+
+      if (active) {
+        setAuthToken(syncedToken);
+      }
+
       try {
         localStorage.removeItem("wedplan_user");
         localStorage.removeItem("wedplan_customer_bookings");
@@ -93,22 +125,19 @@ export default function CustomerDashboardPage() {
       }
 
       try {
-        const bookingsRes = await fetch(
+        const bookingsData = await apiRequest(
           `/api/bookings?customerId=${encodeURIComponent(userKey)}`,
-          { cache: "no-store" }
+          { token: syncedToken }
         );
-        if (bookingsRes.ok) {
-          const bookingsData = await bookingsRes.json();
-          const list = Array.isArray(bookingsData)
-            ? bookingsData
-            : Array.isArray(bookingsData?.bookings)
-            ? bookingsData.bookings
-            : null;
+        const list = Array.isArray(bookingsData)
+          ? bookingsData
+          : Array.isArray(bookingsData?.bookings)
+          ? bookingsData.bookings
+          : null;
 
-          if (active && Array.isArray(list)) {
-            setBookings(list);
-            return;
-          }
+        if (active && Array.isArray(list)) {
+          setBookings(list);
+          return;
         }
       } catch {
         // Fallback to user-scoped local bookings
@@ -135,15 +164,43 @@ export default function CustomerDashboardPage() {
   const userKey =
     currentUser?.id || currentUser?.email || currentUser?.phoneNumber || "guest";
 
+  const getToken = () =>
+    authToken ||
+    (typeof window !== "undefined"
+      ? localStorage.getItem("wedplan_token") || ""
+      : "");
+
+  const handlePayBooking = async (bookingId) => {
+    setStatusNote("");
+    setPayingBookingId(bookingId);
+    try {
+      const checkoutRes = await apiRequest(
+        "/api/payments/create-checkout-session",
+        {
+          method: "POST",
+          token: getToken(),
+          body: { bookingId },
+        }
+      );
+      if (!checkoutRes?.url) {
+        throw new Error("Stripe Checkout URL was not returned.");
+      }
+      window.location.href = checkoutRes.url;
+    } catch (err) {
+      setStatusNote(err?.message || "Could not start Stripe Checkout.");
+      setPayingBookingId("");
+    }
+  };
+
   const handleCancelBooking = async (id) => {
     const target = bookings.find((b) => (b.id || b._id) === id);
     if (!target || target.status !== "Pending") return;
 
     try {
-      await fetch(`/api/bookings/${id}`, {
+      await apiRequest(`/api/bookings/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: "Cancelled" }),
+        token: getToken(),
+        body: { status: "Cancelled" },
       });
     } catch {
       // Keep local state synced
@@ -217,7 +274,9 @@ export default function CustomerDashboardPage() {
   };
 
   const pendingCount = bookings.filter((b) => b.status === "Pending").length;
-  const acceptedCount = bookings.filter((b) => b.status === "Accepted").length;
+  const acceptedCount = bookings.filter(
+    (b) => b.status === "Accepted" || b.status === "Confirmed"
+  ).length;
   const rejectedCount = bookings.filter((b) => b.status === "Rejected").length;
 
   return (
@@ -286,75 +345,104 @@ export default function CustomerDashboardPage() {
             </p>
           ) : (
             <div style={{ display: "grid", gap: 12 }}>
-              {bookings.map((b) => (
-                <div
-                  key={b.id || b._id}
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 14,
-                    padding: 14,
-                    border: "1px solid #e5e7eb",
-                    borderRadius: 12,
-                    background: "#fafafa",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                    <img
-                      src={
-                        b.image ||
-                        "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=600&q=80"
-                      }
-                      alt={b.serviceName}
-                      style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 8 }}
-                    />
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>
-                        {b.serviceName} ({b.id || b._id})
-                      </div>
-                      <div style={{ fontSize: 12, color: "#4b5563" }}>
-                        Vendor: {b.vendorName || "WedPlan Vendor"} · Location:{" "}
-                        {b.eventLocation || "Bangladesh"} · Event Date: {b.eventDate} · Requested:{" "}
-                        {b.requestedAt || b.createdAt}
+              {bookings.map((b) => {
+                const bookingId = b.id || b._id;
+                const paymentState = b.paymentStatus || "Unpaid";
+                const isPaid = String(paymentState).toLowerCase() === "paid";
+
+                return (
+                  <div
+                    key={bookingId}
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: 14,
+                      padding: 14,
+                      border: "1px solid #e5e7eb",
+                      borderRadius: 12,
+                      background: "#fafafa",
+                    }}
+                  >
+                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                      <img
+                        src={
+                          b.image ||
+                          "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=600&q=80"
+                        }
+                        alt={b.serviceName}
+                        style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 8 }}
+                      />
+                      <div>
+                        <div style={{ fontWeight: 700, fontSize: 15 }}>
+                          {b.serviceName} ({bookingId})
+                        </div>
+                        <div style={{ fontSize: 12, color: "#4b5563" }}>
+                          Vendor: {b.vendorName || "WedPlan Vendor"} · Location:{" "}
+                          {b.eventLocation || "Bangladesh"} · Event Date: {b.eventDate} · Payment:{" "}
+                          <strong>{paymentState}</strong>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                    <span
-                      style={{
-                        padding: "4px 10px",
-                        borderRadius: 999,
-                        fontSize: 12,
-                        fontWeight: 700,
-                        background: "#eef2ff",
-                        color: "#0f3d6e",
-                      }}
-                    >
-                      {b.status}
-                    </span>
-                    {b.status === "Pending" && (
-                      <button
-                        type="button"
-                        onClick={() => handleCancelBooking(b.id || b._id)}
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span
                         style={{
-                          padding: "7px 12px",
-                          borderRadius: 8,
-                          border: "none",
-                          background: "#dc2626",
-                          color: "#fff",
+                          padding: "4px 10px",
+                          borderRadius: 999,
                           fontSize: 12,
                           fontWeight: 700,
-                          cursor: "pointer",
+                          background: "#eef2ff",
+                          color: "#0f3d6e",
                         }}
                       >
-                        Cancel Booking
-                      </button>
-                    )}
+                        {b.status}
+                      </span>
+                      {!isPaid &&
+                        b.status !== "Cancelled" &&
+                        b.status !== "Rejected" && (
+                          <button
+                            type="button"
+                            disabled={payingBookingId === bookingId}
+                            onClick={() => handlePayBooking(bookingId)}
+                            style={{
+                              padding: "7px 12px",
+                              borderRadius: 8,
+                              border: "none",
+                              background: "#0f3d6e",
+                              color: "#fff",
+                              fontSize: 12,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                            }}
+                          >
+                            {payingBookingId === bookingId
+                              ? "Redirecting..."
+                              : "Pay via Stripe"}
+                          </button>
+                        )}
+                      {b.status === "Pending" && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelBooking(bookingId)}
+                          style={{
+                            padding: "7px 12px",
+                            borderRadius: 8,
+                            border: "none",
+                            background: "#dc2626",
+                            color: "#fff",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          Cancel Booking
+                        </button>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </section>
