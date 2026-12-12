@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
+import { apiRequest } from "@/lib/api";
 
 async function uploadImageToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
@@ -25,7 +26,8 @@ async function uploadImageToImgBB(file) {
 export default function VendorDashboardPage() {
   const [tab, setTab] = useState("overview");
   const [currentVendorId, setCurrentVendorId] = useState("");
-  const [plan, setPlan] = useState("Free"); // "Free" | "Premium"
+  const [authToken, setAuthToken] = useState("");
+  const [plan, setPlan] = useState("Free");
   const [services, setServices] = useState([]);
   const [requests, setRequests] = useState([]);
 
@@ -88,11 +90,38 @@ export default function VendorDashboardPage() {
         sessionUser?.phoneNumber ||
         "";
 
-      if (active && sessionUser) {
+      let syncedToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "";
+
+      if (sessionUser && active) {
         setCurrentVendorId(vendorKey);
         if (sessionUser.subscriptionPlan) {
           setPlan(sessionUser.subscriptionPlan);
         }
+
+        try {
+          const syncRes = await apiRequest("/api/auth/sync", {
+            method: "POST",
+            body: {
+              name: sessionUser.name || sessionUser.email || "Vendor",
+              email: sessionUser.email || "",
+              phoneNumber: sessionUser.phoneNumber || sessionUser.phone || "",
+              role: sessionUser.role || "Vendor",
+            },
+          });
+          if (syncRes?.token) {
+            syncedToken = syncRes.token;
+            if (typeof window !== "undefined") {
+              localStorage.setItem("wedplan_token", syncedToken);
+            }
+          }
+        } catch {
+          // Keep existing token if sync fails
+        }
+
+        setAuthToken(syncedToken);
 
         let resolvedName = sessionUser.name || "WedPlan Partner Vendor";
         let resolvedPhoto = sessionUser.image || "";
@@ -118,27 +147,24 @@ export default function VendorDashboardPage() {
         const srvQuery = vendorKey
           ? `/api/services?vendorId=${encodeURIComponent(vendorKey)}`
           : "/api/services";
-        const srvRes = await fetch(srvQuery, { cache: "no-store" });
-        if (srvRes.ok) {
-          const srvData = await srvRes.json();
-          const list = Array.isArray(srvData) ? srvData : srvData?.services;
-          if (active && Array.isArray(list)) {
-            setServices(
-              list.map((item, idx) => ({
-                id: item.id || item._id || `SRV-${idx + 1}`,
-                serviceName: item.serviceName || item.name || "Service",
-                category: item.category || "Wedding Venues",
-                location: item.location || "Bangladesh",
-                price: Number(item.price) || 0,
-                description: item.description || "",
-                image:
-                  item.image ||
-                  "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
-                status: item.status || "Pending",
-                active: item.active !== undefined ? Boolean(item.active) : true,
-              }))
-            );
-          }
+        const srvData = await apiRequest(srvQuery, { token: syncedToken });
+        const list = Array.isArray(srvData) ? srvData : srvData?.services;
+        if (active && Array.isArray(list)) {
+          setServices(
+            list.map((item, idx) => ({
+              id: item.id || item._id || `SRV-${idx + 1}`,
+              serviceName: item.serviceName || item.name || "Service",
+              category: item.category || "Wedding Venues",
+              location: item.location || "Bangladesh",
+              price: Number(item.price) || 0,
+              description: item.description || "",
+              image:
+                item.image ||
+                "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=800&q=80",
+              status: item.status || "Pending",
+              active: item.active !== undefined ? Boolean(item.active) : true,
+            }))
+          );
         }
       } catch {
         // Keep empty list if endpoint fails
@@ -148,23 +174,21 @@ export default function VendorDashboardPage() {
         const reqQuery = vendorKey
           ? `/api/bookings?vendorId=${encodeURIComponent(vendorKey)}`
           : "/api/bookings";
-        const reqRes = await fetch(reqQuery, { cache: "no-store" });
-        if (reqRes.ok) {
-          const reqData = await reqRes.json();
-          const list = Array.isArray(reqData) ? reqData : reqData?.bookings;
-          if (active && Array.isArray(list)) {
-            setRequests(
-              list.map((r, idx) => ({
-                id: r.id || r._id || `REQ-${idx + 1}`,
-                customer: r.customerName || r.customer || "Customer",
-                serviceName: r.serviceName || "Wedding Service",
-                eventDate: r.eventDate || "",
-                eventLocation: r.eventLocation || "Bangladesh",
-                message: r.message || r.notes || "",
-                status: r.status || "Pending",
-              }))
-            );
-          }
+        const reqData = await apiRequest(reqQuery, { token: syncedToken });
+        const list = Array.isArray(reqData) ? reqData : reqData?.bookings;
+        if (active && Array.isArray(list)) {
+          setRequests(
+            list.map((r, idx) => ({
+              id: r.id || r._id || `REQ-${idx + 1}`,
+              customer: r.customerName || r.customer || "Customer",
+              serviceName: r.serviceName || "Wedding Service",
+              eventDate: r.eventDate || "",
+              eventLocation: r.eventLocation || "Bangladesh",
+              message: r.message || r.notes || "",
+              paymentStatus: r.paymentStatus || "Unpaid",
+              status: r.status || "Pending",
+            }))
+          );
         }
       } catch {
         // Keep empty list if endpoint fails
@@ -176,7 +200,14 @@ export default function VendorDashboardPage() {
       active = false;
     };
   }, []);
-const activeServicesCount = services.filter((s) => s.active).length;
+
+  const getToken = () =>
+    authToken ||
+    (typeof window !== "undefined"
+      ? localStorage.getItem("wedplan_token") || ""
+      : "");
+
+  const activeServicesCount = services.filter((s) => s.active).length;
 
   const handleImageFileChange = async (e, target = "service") => {
     const file = e.target.files?.[0];
@@ -235,23 +266,17 @@ const activeServicesCount = services.filter((s) => s.active).length;
     };
 
     try {
-      const res = await fetch("/api/services", {
+      const created = await apiRequest("/api/services", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newItem),
+        token: getToken(),
+        body: newItem,
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorText(errData?.message || "Could not save service to server.");
-        return;
-      }
-      const created = await res.json().catch(() => null);
       if (created?.service || created?.id || created?._id) {
         const srvObj = created.service || created;
         newItem.id = srvObj.id || srvObj._id || newItem.id;
       }
-    } catch {
-      setErrorText("Network error while adding service.");
+    } catch (err) {
+      setErrorText(err?.message || "Could not save service to server.");
       return;
     }
 
@@ -286,18 +311,13 @@ const activeServicesCount = services.filter((s) => s.active).length;
     };
 
     try {
-      const res = await fetch(`/api/services/${id}`, {
+      await apiRequest(`/api/services/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(updatedFields),
+        token: getToken(),
+        body: updatedFields,
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorText(errData?.message || "Could not update service.");
-        return;
-      }
-    } catch {
-      setErrorText("Network error while updating service.");
+    } catch (err) {
+      setErrorText(err?.message || "Could not update service.");
       return;
     }
 
@@ -328,18 +348,13 @@ const activeServicesCount = services.filter((s) => s.active).length;
     const nextActive = !srv.active;
 
     try {
-      const res = await fetch(`/api/services/${srv.id}`, {
+      await apiRequest(`/api/services/${encodeURIComponent(srv.id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: nextActive }),
+        token: getToken(),
+        body: { active: nextActive },
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorText(errData?.message || "Could not update service status.");
-        return;
-      }
-    } catch {
-      setErrorText("Network error while updating service status.");
+    } catch (err) {
+      setErrorText(err?.message || "Could not update service status.");
       return;
     }
 
@@ -353,19 +368,18 @@ const activeServicesCount = services.filter((s) => s.active).length;
     setFeedback("");
     setErrorText("");
     try {
-      const res = await fetch(`/api/services/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorText(errData?.message || "Could not delete service.");
-        return;
-      }
-    } catch {
-      setErrorText("Network error while deleting service.");
+      await apiRequest(`/api/services/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        token: getToken(),
+      });
+    } catch (err) {
+      setErrorText(err?.message || "Could not delete service.");
       return;
     }
     setServices((prev) => prev.filter((x) => x.id !== id));
     setFeedback(`Service ${id} removed.`);
   };
+
   const handleDecision = async (reqId, nextStatus) => {
     setFeedback("");
     setErrorText("");
@@ -373,18 +387,13 @@ const activeServicesCount = services.filter((s) => s.active).length;
     if (!target || target.status !== "Pending") return;
 
     try {
-      const res = await fetch(`/api/bookings/${reqId}`, {
+      await apiRequest(`/api/bookings/${encodeURIComponent(reqId)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: nextStatus }),
+        token: getToken(),
+        body: { status: nextStatus },
       });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({}));
-        setErrorText(errData?.message || "Could not update booking status.");
-        return;
-      }
-    } catch {
-      setErrorText("Network error while updating booking request.");
+    } catch (err) {
+      setErrorText(err?.message || "Could not update booking status.");
       return;
     }
 
@@ -404,27 +413,24 @@ const activeServicesCount = services.filter((s) => s.active).length;
     setUpgradingPlan(true);
 
     try {
-      const res = await fetch("/api/stripe/create-checkout-session", {
+      const data = await apiRequest("/api/stripe/create-checkout-session", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+        token: getToken(),
+        body: {
           plan: "Premium",
           amount: 2500,
           currency: "bdt",
           vendorId: currentVendorId || undefined,
           vendorName: businessName || "WedPlan Vendor",
-        }),
+        },
       });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data?.url) {
+      if (data?.url) {
         window.location.href = data.url;
         return;
       }
-      setErrorText(
-        data?.message || "Could not start Stripe checkout session."
-      );
-    } catch {
-      setErrorText("Network error while starting Stripe checkout.");
+      setErrorText(data?.message || "Could not start Stripe checkout session.");
+    } catch (err) {
+      setErrorText(err?.message || "Could not start Stripe checkout.");
     } finally {
       setUpgradingPlan(false);
     }
@@ -758,7 +764,8 @@ const activeServicesCount = services.filter((s) => s.active).length;
                   <div>
                     <strong>{r.customer}</strong> requested <strong>{r.serviceName}</strong>
                     <div style={{ fontSize: 12, color: "#4b5563" }}>
-                      Date: {r.eventDate} · Location: {r.eventLocation} · Status:{" "}
+                      Date: {r.eventDate} · Location: {r.eventLocation} · Payment:{" "}
+                      <strong>{r.paymentStatus}</strong> · Status:{" "}
                       <strong>{r.status}</strong>
                     </div>
                     {r.message && (
@@ -772,14 +779,14 @@ const activeServicesCount = services.filter((s) => s.active).length;
                       <button
                         type="button"
                         onClick={() => handleDecision(r.id, "Accepted")}
-                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#065f46", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#059669", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                       >
                         Accept
                       </button>
                       <button
                         type="button"
                         onClick={() => handleDecision(r.id, "Rejected")}
-                        style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}
+                        style={{ padding: "6px 12px", borderRadius: 8, border: "none", background: "#dc2626", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
                       >
                         Reject
                       </button>
@@ -794,71 +801,73 @@ const activeServicesCount = services.filter((s) => s.active).length;
 
       {tab === "subscription" && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
-          <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>Subscription Plans</h2>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-            <div style={{ border: "1px solid #e5e7eb", borderRadius: 14, padding: 18 }}>
-              <h3 style={{ margin: 0 }}>Free Plan</h3>
-              <p style={{ fontSize: 13, color: "#4b5563" }}>
-                Up to 3 active services &amp; basic booking request management.
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setPlan("Free");
-                  setFeedback("Switched to Free Plan.");
-                }}
-                style={{ padding: "8px 14px", borderRadius: 8, border: "1px solid #d1d5db", background: "#fff", fontWeight: 700, cursor: "pointer" }}
-              >
-                Use Free Plan
-              </button>
-            </div>
-            <div style={{ border: "2px solid #0f3d6e", borderRadius: 14, padding: 18 }}>
-              <h3 style={{ margin: 0, color: "#0f3d6e" }}>Premium Plan</h3>
-              <p style={{ fontSize: 13, color: "#4b5563" }}>
-                Unlimited active services, Premium badge &amp; promotional visibility.
-              </p>
-              <button
-                type="button"
-                disabled={upgradingPlan}
-                onClick={handleStripeUpgrade}
-                style={{ padding: "8px 14px", borderRadius: 8, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer" }}
-              >
-                {upgradingPlan ? "Processing..." : "Upgrade to Premium"}
-              </button>
-            </div>
-          </div>
+          <h2 style={{ margin: "0 0 10px", fontSize: 18, fontWeight: 800 }}>Subscription Plan</h2>
+          <p style={{ margin: "0 0 14px", fontSize: 14, color: "#4b5563" }}>
+            Current Plan: <strong>{plan}</strong> ({activeServicesCount} active services)
+          </p>
+          {plan === "Free" ? (
+            <button
+              type="button"
+              disabled={upgradingPlan}
+              onClick={handleStripeUpgrade}
+              style={{ padding: "10px 18px", borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer" }}
+            >
+              {upgradingPlan ? "Redirecting to Stripe..." : "Upgrade to Premium (৳2,500)"}
+            </button>
+          ) : (
+            <span style={{ fontSize: 13, fontWeight: 700, color: "#065f46" }}>
+              Premium plan active — unlimited active services enabled.
+            </span>
+          )}
         </section>
       )}
 
       {tab === "profile" && (
         <section style={{ background: "#fff", border: "1px solid #e5e7eb", borderRadius: 16, padding: 22 }}>
-          <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>Vendor Profile Settings</h2>
-          <div style={{ display: "grid", gap: 10, maxWidth: 460 }}>
-            <input
-              type="text"
-              value={businessName}
-              onChange={(e) => setBusinessName(e.target.value)}
-              style={{ padding: 10, borderRadius: 10, border: "1px solid #d1d5db" }}
-            />
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => handleImageFileChange(e, "profile")}
-              disabled={uploadingImg}
-            />
+          <h2 style={{ margin: "0 0 14px", fontSize: 18, fontWeight: 800 }}>Vendor Profile</h2>
+          <div style={{ display: "grid", gap: 12, maxWidth: 480 }}>
+            <div>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Business Name</label>
+              <input
+                type="text"
+                value={businessName}
+                onChange={(e) => setBusinessName(e.target.value)}
+                style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Upload Profile Photo (ImgBB)</label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => handleImageFileChange(e, "profile")}
+                disabled={uploadingImg}
+                style={{ display: "block", marginTop: 6 }}
+              />
+            </div>
+            <div>
+              <label style={{ fontSize: 13, fontWeight: 700 }}>Profile Image URL</label>
+              <input
+                type="text"
+                value={profilePhoto}
+                onChange={(e) => setProfilePhoto(e.target.value)}
+                style={{ width: "100%", boxSizing: "border-box", padding: 10, borderRadius: 10, border: "1px solid #d1d5db", marginTop: 6 }}
+              />
+            </div>
             {profilePhoto && (
               <img
                 src={profilePhoto}
-                alt="Vendor profile"
-                style={{ width: 72, height: 72, borderRadius: 999, objectFit: "cover" }}
+                alt="Vendor avatar"
+                style={{ width: 68, height: 68, borderRadius: 999, objectFit: "cover" }}
               />
             )}
             <button
               type="button"
               onClick={handleSaveVendorProfile}
-              style={{ padding: "10px 16px", borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer", width: "fit-content" }}
+              disabled={uploadingImg}
+              style={{ padding: "10px 18px", borderRadius: 10, border: "none", background: "#0f3d6e", color: "#fff", fontWeight: 700, cursor: "pointer", width: "fit-content" }}
             >
-              Save Vendor Profile
+              Save Profile
             </button>
           </div>
         </section>
