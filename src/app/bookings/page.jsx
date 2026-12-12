@@ -1,9 +1,10 @@
-"use client";
+﻿"use client";
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api";
 import CancelBookingButton from "@/components/CancelBookingButton";
 
 function BookingsContent() {
@@ -14,7 +15,7 @@ function BookingsContent() {
   const initialPrice = Number(searchParams.get("price") || 210000);
   const serviceId = searchParams.get("serviceId") || "";
   const vendorId = searchParams.get("vendorId") || "";
-  const paymentStatusParam = searchParams.get("payment") || "";
+  const paymentStatusParam = (searchParams.get("payment") || "").toLowerCase();
 
   const [venue, setVenue] = useState(initialVenue);
   const [district, setDistrict] = useState(initialDistrict);
@@ -23,10 +24,12 @@ function BookingsContent() {
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone] = useState("");
   const [customerId, setCustomerId] = useState("");
+  const [authToken, setAuthToken] = useState("");
 
   const [bookings, setBookings] = useState([]);
   const [loadingBookings, setLoadingBookings] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [payingBookingId, setPayingBookingId] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -39,30 +42,77 @@ function BookingsContent() {
     let active = true;
 
     async function initUserAndBookings() {
+      setLoadingBookings(true);
       let resolvedId = "";
+      let sessionUser = null;
+
       try {
         const { data } = await authClient.getSession();
-        const u = data?.user;
-        if (u && active) {
-          resolvedId = u.id || u.email || "";
-          setCustomerId(resolvedId);
-          if (u.name) setCustomerName((prev) => prev || u.name);
-        }
+        sessionUser = data?.user || null;
       } catch {
         // Ignore if not signed in via BetterAuth
+      }
+
+      if (!sessionUser) {
+        try {
+          const res = await fetch("/api/auth/phone-session", {
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const data = await res.json();
+            sessionUser = data?.user || null;
+          }
+        } catch {
+          // Ignore error
+        }
+      }
+
+      let syncedToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "";
+
+      if (sessionUser && active) {
+        resolvedId =
+          sessionUser.id || sessionUser.email || sessionUser.phoneNumber || "";
+        setCustomerId(resolvedId);
+        if (sessionUser.name) {
+          setCustomerName((prev) => prev || sessionUser.name);
+        }
+
+        try {
+          const syncRes = await apiRequest("/api/auth/sync", {
+            method: "POST",
+            body: {
+              name: sessionUser.name || sessionUser.email || "Customer",
+              email: sessionUser.email || "",
+              phoneNumber: sessionUser.phoneNumber || sessionUser.phone || "",
+              role: sessionUser.role || "Customer",
+            },
+          });
+          if (syncRes?.token) {
+            syncedToken = syncRes.token;
+            if (typeof window !== "undefined") {
+              localStorage.setItem("wedplan_token", syncedToken);
+            }
+          }
+        } catch {
+          // Keep existing token if sync fails
+        }
+      }
+
+      if (active) {
+        setAuthToken(syncedToken);
       }
 
       try {
         const query = resolvedId
           ? `/api/bookings?customerId=${encodeURIComponent(resolvedId)}`
           : "/api/bookings";
-        const res = await fetch(query, { cache: "no-store" });
-        if (res.ok) {
-          const data = await res.json();
-          const list = Array.isArray(data) ? data : data?.bookings;
-          if (active && Array.isArray(list)) {
-            setBookings(list);
-          }
+        const data = await apiRequest(query, { token: syncedToken });
+        const list = Array.isArray(data) ? data : data?.bookings;
+        if (active && Array.isArray(list)) {
+          setBookings(list);
         }
       } catch {
         // Ignore network errors on initial load
@@ -76,6 +126,29 @@ function BookingsContent() {
       active = false;
     };
   }, [paymentStatusParam]);
+
+  const startStripeCheckoutForBooking = async (bookingId) => {
+    const tokenToUse =
+      authToken ||
+      (typeof window !== "undefined"
+        ? localStorage.getItem("wedplan_token") || ""
+        : "");
+
+    const checkoutRes = await apiRequest(
+      "/api/payments/create-checkout-session",
+      {
+        method: "POST",
+        token: tokenToUse,
+        body: { bookingId },
+      }
+    );
+
+    if (!checkoutRes?.url) {
+      throw new Error("Stripe Checkout URL was not returned.");
+    }
+
+    window.location.href = checkoutRes.url;
+  };
 
   const handleStripeCheckout = async (e) => {
     e.preventDefault();
@@ -92,8 +165,9 @@ function BookingsContent() {
       const sameDate = String(b?.eventDate || "") === String(eventDate);
       const sameItem =
         (serviceId && String(b?.serviceId || "") === String(serviceId)) ||
-        String(b?.serviceName || "").trim().toLowerCase() ===
-          String(venue || "").trim().toLowerCase();
+        String(b?.serviceName || "")
+          .trim()
+          .toLowerCase() === String(venue || "").trim().toLowerCase();
       return sameDate && sameItem;
     });
 
@@ -106,33 +180,52 @@ function BookingsContent() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/stripe/booking-checkout", {
+      const tokenToUse =
+        authToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "");
+
+      const createdRes = await apiRequest("/api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          venue,
-          district,
+        token: tokenToUse,
+        body: {
+          serviceId: serviceId || "",
+          serviceName: venue,
+          vendorId: vendorId || "",
+          eventLocation: district,
           eventDate,
+          customerId: customerId || phone.trim(),
           customerName: customerName.trim(),
           phone: phone.trim(),
-          customerId: customerId || phone.trim(),
-          serviceId,
-          vendorId,
-          amount: price,
-        }),
+          amount: Number(price || 0),
+          price: Number(price || 0),
+          status: "Pending",
+        },
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.url) {
-        setErrorMsg(data?.message || "Could not start Stripe checkout.");
-        return;
+      const bookingObj = createdRes?.booking || createdRes;
+      const bookingId = bookingObj?._id || bookingObj?.id;
+
+      if (!bookingId) {
+        throw new Error("Booking created, but booking ID was missing.");
       }
 
-      window.location.href = data.url;
-    } catch {
-      setErrorMsg("Network error while connecting to Stripe.");
-    } finally {
+      await startStripeCheckoutForBooking(bookingId);
+    } catch (err) {
+      setErrorMsg(err?.message || "Could not start Stripe Checkout.");
       setSubmitting(false);
+    }
+  };
+
+  const handlePayExistingBooking = async (bookingId) => {
+    setErrorMsg("");
+    setPayingBookingId(bookingId);
+    try {
+      await startStripeCheckoutForBooking(bookingId);
+    } catch (err) {
+      setErrorMsg(err?.message || "Could not start Stripe Checkout.");
+      setPayingBookingId("");
     }
   };
 
@@ -141,61 +234,44 @@ function BookingsContent() {
       style={{
         maxWidth: 960,
         margin: "0 auto",
-        padding: "36px 20px 64px",
-        fontFamily: "system-ui, -apple-system, sans-serif",
-        color: "#111827",
+        padding: "32px 20px 72px",
+        fontFamily: "'Segoe UI', system-ui, sans-serif",
+        color: "#1f2937",
       }}
     >
       <div
         style={{
           display: "flex",
           justifyContent: "space-between",
-          alignItems: "flex-start",
+          alignItems: "center",
+          gap: 12,
+          marginBottom: 18,
           flexWrap: "wrap",
-          gap: 16,
-          marginBottom: 24,
         }}
       >
-        <div>
-          <h1 style={{ margin: 0, fontSize: 30, fontWeight: 800 }}>
-            Bookings &amp; Stripe Payment
-          </h1>
-          <p style={{ margin: "6px 0 0", color: "#4b5563", fontSize: 15 }}>
-            Confirm your wedding date and pay securely online via Stripe.
-          </p>
-        </div>
+        <Link
+          href="/venues"
+          style={{
+            textDecoration: "none",
+            color: "#0f3d6e",
+            fontWeight: 700,
+            fontSize: 14,
+          }}
+        >
+          Back to Venues & Services
+        </Link>
 
-        <div style={{ display: "flex", gap: 10 }}>
-          <Link
-            href="/"
-            style={{
-              textDecoration: "none",
-              padding: "9px 18px",
-              borderRadius: 999,
-              border: "1px solid #d1d5db",
-              color: "#111827",
-              fontWeight: 600,
-              fontSize: 14,
-              background: "#fff",
-            }}
-          >
-            Home
-          </Link>
-          <Link
-            href="/venues"
-            style={{
-              textDecoration: "none",
-              padding: "9px 18px",
-              borderRadius: 999,
-              background: "#0f3d6e",
-              color: "#fff",
-              fontWeight: 600,
-              fontSize: 14,
-            }}
-          >
-            Browse Venues
-          </Link>
-        </div>
+        <Link
+          href="/dashboard"
+          style={{
+            textDecoration: "none",
+            color: "#0f3d6e",
+            fontWeight: 700,
+            fontSize: 14,
+          }}
+        >
+          Go to Dashboard
+        </Link>
       </div>
 
       {paymentStatusParam === "success" && (
@@ -206,12 +282,12 @@ function BookingsContent() {
             color: "#065f46",
             padding: "14px 18px",
             borderRadius: 14,
-            marginBottom: 20,
-            fontSize: 14,
+            marginBottom: 18,
             fontWeight: 600,
+            fontSize: 14,
           }}
         >
-          Stripe payment completed! Your booking has been recorded and is awaiting vendor confirmation.
+          Payment completed on Stripe! Your booking status is shown below.
         </div>
       )}
 
@@ -223,29 +299,13 @@ function BookingsContent() {
             color: "#92400e",
             padding: "14px 18px",
             borderRadius: 14,
-            marginBottom: 20,
-            fontSize: 14,
+            marginBottom: 18,
             fontWeight: 600,
+            fontSize: 14,
           }}
         >
-          Stripe checkout was cancelled. You can review your details and try again below.
-        </div>
-      )}
-
-      {errorMsg && (
-        <div
-          style={{
-            background: "#fef2f2",
-            border: "1px solid #fecaca",
-            color: "#991b1b",
-            padding: "14px 18px",
-            borderRadius: 14,
-            marginBottom: 20,
-            fontSize: 14,
-            fontWeight: 600,
-          }}
-        >
-          {errorMsg}
+          Stripe Checkout was cancelled. You can retry payment anytime from your
+          bookings below.
         </div>
       )}
 
@@ -255,11 +315,30 @@ function BookingsContent() {
           border: "1px solid #e5e7eb",
           borderRadius: 18,
           padding: 24,
-          boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
           marginBottom: 24,
         }}
       >
-        <form onSubmit={handleStripeCheckout} style={{ display: "grid", gap: 18 }}>
+        <h1 style={{ margin: "0 0 16px", fontSize: 24, fontWeight: 800 }}>
+          Book Venue or Service
+        </h1>
+
+        {errorMsg && (
+          <div
+            style={{
+              background: "#fef2f2",
+              border: "1px solid #fecaca",
+              color: "#b91c1c",
+              padding: "12px 14px",
+              borderRadius: 12,
+              marginBottom: 16,
+              fontSize: 14,
+            }}
+          >
+            {errorMsg}
+          </div>
+        )}
+
+        <form onSubmit={handleStripeCheckout} style={{ display: "grid", gap: 16 }}>
           <div
             style={{
               display: "grid",
@@ -268,8 +347,15 @@ function BookingsContent() {
             }}
           >
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-                Selected Venue
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
+                Venue / Service Name
               </label>
               <input
                 type="text"
@@ -288,8 +374,15 @@ function BookingsContent() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-                District
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
+                District / Location
               </label>
               <input
                 type="text"
@@ -308,7 +401,14 @@ function BookingsContent() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
                 Event Date
               </label>
               <input
@@ -336,7 +436,14 @@ function BookingsContent() {
             }}
           >
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
                 Your Name
               </label>
               <input
@@ -357,7 +464,14 @@ function BookingsContent() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
                 Phone Number
               </label>
               <input
@@ -378,7 +492,14 @@ function BookingsContent() {
             </div>
 
             <div>
-              <label style={{ display: "block", fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
+              <label
+                style={{
+                  display: "block",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 6,
+                }}
+              >
                 Package Amount (৳)
               </label>
               <input
@@ -466,73 +587,103 @@ function BookingsContent() {
           </p>
         ) : (
           <div style={{ display: "grid", gap: 10, marginTop: 12 }}>
-            {bookings.map((b, idx) => (
-              <div
-                key={b.id || b._id || idx}
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  flexWrap: "wrap",
-                  gap: 10,
-                  padding: 14,
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 12,
-                }}
-              >
-                <div>
-                  <strong>{b.serviceName || "Wedding Venue"}</strong> ·{" "}
-                  <span style={{ fontSize: 13, color: "#4b5563" }}>
-                    {b.eventLocation || "Bangladesh"}
-                  </span>
-                  <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>
-                    Date: {b.eventDate || "N/A"} · Amount: ৳
-                    {Number(b.price || 0).toLocaleString()} ·{" "}
-                    {b.paymentStatus || "Paid"}
+            {bookings.map((b, idx) => {
+              const bookingId = b._id || b.id;
+              const amountValue = Number(b.amount || b.price || 0);
+              const paymentState = b.paymentStatus || "Unpaid";
+              const isPaid = String(paymentState).toLowerCase() === "paid";
+
+              return (
+                <div
+                  key={bookingId || idx}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    flexWrap: "wrap",
+                    gap: 10,
+                    padding: 14,
+                    border: "1px solid #e5e7eb",
+                    borderRadius: 12,
+                  }}
+                >
+                  <div>
+                    <strong>{b.serviceName || "Wedding Venue"}</strong> ·{" "}
+                    <span style={{ fontSize: 13, color: "#4b5563" }}>
+                      {b.eventLocation || "Bangladesh"}
+                    </span>
+                    <div style={{ fontSize: 12, color: "#6b7280", marginTop: 3 }}>
+                      Date: {b.eventDate || "N/A"} · Amount: ৳
+                      {amountValue.toLocaleString()} · {paymentState}
+                    </div>
+                  </div>
+
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span
+                      style={{
+                        padding: "5px 12px",
+                        borderRadius: 999,
+                        fontSize: 12,
+                        fontWeight: 700,
+                        background:
+                          b.status === "Accepted" || b.status === "Confirmed"
+                            ? "#ecfdf5"
+                            : b.status === "Rejected" || b.status === "Cancelled"
+                            ? "#fef2f2"
+                            : "#fffbeb",
+                        color:
+                          b.status === "Accepted" || b.status === "Confirmed"
+                            ? "#065f46"
+                            : b.status === "Rejected" || b.status === "Cancelled"
+                            ? "#991b1b"
+                            : "#b45309",
+                      }}
+                    >
+                      {b.status || "Pending"}
+                    </span>
+
+                    {!isPaid &&
+                      b.status !== "Cancelled" &&
+                      b.status !== "Rejected" && (
+                        <button
+                          type="button"
+                          disabled={payingBookingId === bookingId}
+                          onClick={() => handlePayExistingBooking(bookingId)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: 8,
+                            border: "none",
+                            background: "#0f3d6e",
+                            color: "#fff",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {payingBookingId === bookingId
+                            ? "Redirecting..."
+                            : "Pay via Stripe"}
+                        </button>
+                      )}
+
+                    <CancelBookingButton
+                      booking={b}
+                      customerId={customerId}
+                      onCancelled={(cancelledId) => {
+                        setBookings((prev) =>
+                          prev.map((item) =>
+                            (item.id || item._id) === cancelledId
+                              ? { ...item, status: "Cancelled" }
+                              : item
+                          )
+                        );
+                      }}
+                      onError={(msg) => setErrorMsg(msg)}
+                    />
                   </div>
                 </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span
-                    style={{
-                      padding: "5px 12px",
-                      borderRadius: 999,
-                      fontSize: 12,
-                      fontWeight: 700,
-                      background:
-                        b.status === "Accepted"
-                          ? "#ecfdf5"
-                          : b.status === "Rejected" || b.status === "Cancelled"
-                          ? "#fef2f2"
-                          : "#fffbeb",
-                      color:
-                        b.status === "Accepted"
-                          ? "#065f46"
-                          : b.status === "Rejected" || b.status === "Cancelled"
-                          ? "#991b1b"
-                          : "#b45309",
-                    }}
-                  >
-                    {b.status || "Pending"}
-                  </span>
-
-                  <CancelBookingButton
-                    booking={b}
-                    customerId={customerId}
-                    onCancelled={(cancelledId) => {
-                      setBookings((prev) =>
-                        prev.map((item) =>
-                          (item.id || item._id) === cancelledId
-                            ? { ...item, status: "Cancelled" }
-                            : item
-                        )
-                      );
-                    }}
-                    onError={(msg) => setErrorMsg(msg)}
-                  />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
