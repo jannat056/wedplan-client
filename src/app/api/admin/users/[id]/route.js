@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse } from "next/server";
 import { MongoClient, ObjectId } from "mongodb";
 
-export const runtime = "nodejs";
 
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;

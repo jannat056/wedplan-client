@@ -1,6 +1,6 @@
-"use client";
+﻿"use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -12,7 +12,7 @@ function getDashboardPath(role) {
   return "/dashboard/customer";
 }
 
-export default function Navbar() {
+function NavbarContent() {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -476,7 +476,7 @@ export default function Navbar() {
           )}
         </div>
       )}
-        <style>{`
+      <style>{`
         @media (max-width: 768px) {
           .wedplan-desktop-nav {
             display: none !important;
@@ -486,7 +486,14 @@ export default function Navbar() {
           }
         }
       `}</style>
-      
     </header>
+  );
+}
+
+export default function Navbar() {
+  return (
+    <Suspense fallback={null}>
+      <NavbarContent />
+    </Suspense>
   );
 }
