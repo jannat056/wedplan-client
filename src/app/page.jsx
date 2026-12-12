@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
@@ -8,17 +8,17 @@ import { apiRequest } from "@/lib/api";
 const SERVICE_CATEGORIES = [
   {
     name: "Photography & Videography",
-    icon: "ðŸ“·",
+    icon: "📷",
     desc: "Candid wedding moments, cinematic films & drone shoots.",
   },
   {
     name: "Wedding Venues",
-    icon: "ðŸ›ï¸",
+    icon: "🏛️",
     desc: "Banquet halls, resorts & gardens across 64 districts.",
   },
   {
     name: "Decoration & Florist",
-    icon: "ðŸ’",
+    icon: "🍽️",
     desc: "Stage styling, floral arches, lighting & mandap decor.",
   },
   {
@@ -28,12 +28,12 @@ const SERVICE_CATEGORIES = [
   },
   {
     name: "Makeup & Styling",
-    icon: "ðŸ’„",
+    icon: "💄",
     desc: "Bridal makeup, hair styling, mehendi & grooming artists.",
   },
   {
     name: "Wedding Fashion",
-    icon: "ðŸ‘—",
+    icon: "👗",
     desc: "Bridal lehengas, sherwanis, sarees & custom attire.",
   },
 ];
@@ -448,7 +448,7 @@ export default function WedPlanHomePage() {
                       }}
                     >
                       <span style={{ fontSize: 15, fontWeight: 800, color: "#0f3d6e" }}>
-                        à§³{Number(srv.price || 0).toLocaleString()}
+                        ৳{Number(srv.price || 0).toLocaleString()}
                       </span>
                       <Link
                         href={`/services/${serviceId}`}
