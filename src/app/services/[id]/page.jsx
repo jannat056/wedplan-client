@@ -1,9 +1,11 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
+import { apiRequest } from "@/lib/api";
+import LocalPaymentForm from "@/components/LocalPaymentModalOrForm";
 
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80";
@@ -18,6 +20,7 @@ export default function ServiceDetailsPage() {
   const [errorMsg, setErrorMsg] = useState("");
 
   const [currentUser, setCurrentUser] = useState(null);
+  const [authToken, setAuthToken] = useState("");
   const [authChecked, setAuthChecked] = useState(false);
 
   const [eventDate, setEventDate] = useState("");
@@ -26,11 +29,12 @@ export default function ServiceDetailsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [bookingFeedback, setBookingFeedback] = useState("");
   const [bookingError, setBookingError] = useState("");
+  const [createdBooking, setCreatedBooking] = useState(null);
 
   useEffect(() => {
     let active = true;
 
-    async function loadSession() {
+    async function loadSessionAndSync() {
       let sessionUser = null;
       try {
         const { data } = await authClient.getSession();
@@ -53,13 +57,37 @@ export default function ServiceDetailsPage() {
         }
       }
 
+      let syncedToken = "";
+      if (sessionUser) {
+        try {
+          const syncRes = await apiRequest("/api/auth/sync", {
+            method: "POST",
+            body: {
+              name: sessionUser.name || sessionUser.email || "User",
+              email: sessionUser.email || "",
+              phoneNumber: sessionUser.phoneNumber || sessionUser.phone || "",
+              role: sessionUser.role || "Customer",
+            },
+          });
+          syncedToken = syncRes?.token || "";
+          if (syncedToken && typeof window !== "undefined") {
+            localStorage.setItem("wedplan_token", syncedToken);
+          }
+        } catch {
+          if (typeof window !== "undefined") {
+            syncedToken = localStorage.getItem("wedplan_token") || "";
+          }
+        }
+      }
+
       if (active) {
         setCurrentUser(sessionUser);
+        setAuthToken(syncedToken);
         setAuthChecked(true);
       }
     }
 
-    loadSession();
+    loadSessionAndSync();
     return () => {
       active = false;
     };
@@ -79,25 +107,25 @@ export default function ServiceDetailsPage() {
       setErrorMsg("");
 
       try {
-        const res = await fetch(`/api/services/${encodeURIComponent(serviceId)}`, {
-          cache: "no-store",
-        });
-        const data = await res.json().catch(() => ({}));
+        const data = await apiRequest(
+          `/api/services/${encodeURIComponent(serviceId)}`
+        );
+        const foundService = data?.service || data;
 
         if (!active) return;
 
-        if (!res.ok || !data?.service) {
+        if (!foundService || (!foundService._id && !foundService.id)) {
           setErrorMsg(data?.message || "Service not found or invalid ID.");
           setService(null);
         } else {
-          setService(data.service);
-          if (data.service.location) {
-            setEventLocation((prev) => prev || data.service.location);
+          setService(foundService);
+          if (foundService.location) {
+            setEventLocation((prev) => prev || foundService.location);
           }
         }
-      } catch {
+      } catch (err) {
         if (active) {
-          setErrorMsg("Could not load service details.");
+          setErrorMsg(err?.message || "Could not load service details.");
           setService(null);
         }
       } finally {
@@ -129,12 +157,9 @@ export default function ServiceDetailsPage() {
     setBookingError("");
 
     if (!currentUser) {
-      router.push(`/sign-in?next=${encodeURIComponent(`/services/${serviceId}`)}`);
-      return;
-    }
-
-    if (userRole === "admin") {
-      setBookingError("Admins cannot submit customer booking requests.");
+      router.push(
+        `/sign-in?next=${encodeURIComponent(`/services/${serviceId}`)}`
+      );
       return;
     }
 
@@ -144,7 +169,9 @@ export default function ServiceDetailsPage() {
     }
 
     if (!isApprovedAndActive) {
-      setBookingError("Only approved and active services are available for booking.");
+      setBookingError(
+        "Only approved and active services are available for booking."
+      );
       return;
     }
 
@@ -155,11 +182,17 @@ export default function ServiceDetailsPage() {
 
     setSubmitting(true);
     try {
-      const res = await fetch("/api/bookings", {
+      const tokenToUse =
+        authToken ||
+        (typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "");
+
+      const data = await apiRequest("/api/bookings", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          serviceId: service.id || service._id,
+        token: tokenToUse,
+        body: {
+          serviceId: service._id || service.id,
           serviceName: service.serviceName || service.name,
           vendorId: service.vendorId || "",
           vendorName: service.vendorName || service.vendor || "WedPlan Vendor",
@@ -168,25 +201,24 @@ export default function ServiceDetailsPage() {
           eventDate: eventDate.trim(),
           eventLocation: eventLocation.trim(),
           message: message.trim(),
+          amount: Number(service.price || service.basePrice || 0),
           image:
             service.image ||
-            (service.images && service.images[0]) ||
+            (Array.isArray(service.images) && service.images[0]) ||
             FALLBACK_IMAGE,
           status: "Pending",
-        }),
+        },
       });
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setBookingError(data?.message || "Could not submit booking request.");
-        return;
-      }
-
-      setBookingFeedback("Booking request submitted with Pending status.");
+      const bookingObj = data?.booking || data;
+      setCreatedBooking(bookingObj);
+      setBookingFeedback(
+        "Booking created! Now proceed to Stripe Checkout to pay."
+      );
       setEventDate("");
       setMessage("");
-    } catch {
-      setBookingError("Network error while submitting booking request.");
+    } catch (err) {
+      setBookingError(err?.message || "Could not submit booking request.");
     } finally {
       setSubmitting(false);
     }
@@ -227,72 +259,34 @@ export default function ServiceDetailsPage() {
               fontSize: 14,
             }}
           >
-            ← Back to Services
-          </Link>
-          <Link
-            href="/"
-            style={{
-              textDecoration: "none",
-              color: "#4b5563",
-              fontWeight: 600,
-              fontSize: 13,
-            }}
-          >
-            Home
+            Back to Services & Venues
           </Link>
         </div>
 
-        {loading ? (
-          <div
-            style={{
-              background: "#fff",
-              border: "1px solid #e5e7eb",
-              borderRadius: 16,
-              padding: 32,
-              textAlign: "center",
-              fontWeight: 700,
-              color: "#0f3d6e",
-            }}
-          >
+        {loading && (
+          <div style={{ background: "#fff", padding: 24, borderRadius: 12 }}>
             Loading service details...
           </div>
-        ) : errorMsg || !service ? (
+        )}
+
+        {!loading && errorMsg && (
           <div
             style={{
               background: "#fff",
-              border: "1px solid #fecaca",
-              borderRadius: 16,
-              padding: 28,
-              textAlign: "center",
+              padding: 24,
+              borderRadius: 12,
+              color: "#b91c1c",
             }}
           >
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#991b1b" }}>
-              Service Unavailable
-            </h1>
-            <p style={{ margin: "10px 0 18px", color: "#4b5563", fontSize: 14 }}>
-              {errorMsg || "This service could not be found."}
-            </p>
-            <Link
-              href="/venues"
-              style={{
-                display: "inline-block",
-                padding: "10px 18px",
-                borderRadius: 999,
-                background: "#0f3d6e",
-                color: "#fff",
-                textDecoration: "none",
-                fontWeight: 700,
-                fontSize: 13,
-              }}
-            >
-              Browse All Services
-            </Link>
+            {errorMsg}
           </div>
-        ) : (
+        )}
+
+        {!loading && service && (
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
               gap: 24,
               alignItems: "start",
             }}
@@ -300,227 +294,155 @@ export default function ServiceDetailsPage() {
             <section
               style={{
                 background: "#fff",
-                border: "1px solid #e5e7eb",
-                borderRadius: 18,
-                padding: 22,
+                borderRadius: 14,
+                padding: 20,
+                boxShadow: "0 4px 16px rgba(15, 23, 42, 0.06)",
                 display: "grid",
-                gap: 16,
+                gap: 14,
               }}
             >
               <img
                 src={galleryImages[0]}
-                alt={service.serviceName || service.name || "Wedding Service"}
+                alt={service.serviceName || service.name || "Service"}
                 style={{
                   width: "100%",
-                  height: 300,
+                  height: 280,
                   objectFit: "cover",
-                  borderRadius: 14,
+                  borderRadius: 10,
                 }}
               />
-
-              {galleryImages.length > 1 && (
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  {galleryImages.map((img, idx) => (
-                    <img
-                      key={`${img}-${idx}`}
-                      src={img}
-                      alt={`Gallery ${idx + 1}`}
-                      style={{
-                        width: 78,
-                        height: 60,
-                        objectFit: "cover",
-                        borderRadius: 10,
-                        border: "1px solid #e5e7eb",
-                      }}
-                    />
-                  ))}
-                </div>
-              )}
-
-              <div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#0f3d6e" }}>
-                  {service.category || "Wedding Service"} · {service.location || "Bangladesh"}
-                </div>
-                <h1 style={{ margin: "6px 0 0", fontSize: 26, fontWeight: 800 }}>
-                  {service.serviceName || service.name}
-                </h1>
-                <div style={{ marginTop: 8, fontSize: 20, fontWeight: 800, color: "#065f46" }}>
-                  ৳{Number(service.price || 0).toLocaleString()}
-                </div>
-              </div>
-
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: "#374151" }}>
-                {service.description || "No description provided for this service."}
+              <h1 style={{ margin: 0, fontSize: 24 }}>
+                {service.serviceName || service.name}
+              </h1>
+              <p style={{ margin: 0, color: "#4b5563", lineHeight: 1.6 }}>
+                {service.description || "Wedding service package details."}
               </p>
-
-              <div
-                style={{
-                  padding: 14,
-                  borderRadius: 12,
-                  background: "#f8fafc",
-                  border: "1px solid #e5e7eb",
-                  fontSize: 13,
-                }}
-              >
-                <strong>Vendor:</strong>{" "}
-                {service.vendorName || service.vendor || "WedPlan Partner Vendor"}
-                <div style={{ marginTop: 4, color: "#4b5563" }}>
-                  Status: <strong>{service.status || "Pending"}</strong> ·{" "}
-                  {service.active === false ? "Inactive" : "Active"}
-                </div>
+              <div style={{ fontWeight: 700, fontSize: 18, color: "#0f3d6e" }}>
+                Price: ৳{service.price || service.basePrice || 0}
+              </div>
+              <div style={{ fontSize: 14, color: "#475569" }}>
+                Location: {service.location || "Bangladesh"}
               </div>
             </section>
 
             <section
               style={{
                 background: "#fff",
-                border: "1px solid #e5e7eb",
-                borderRadius: 18,
-                padding: 22,
+                borderRadius: 14,
+                padding: 20,
+                boxShadow: "0 4px 16px rgba(15, 23, 42, 0.06)",
                 display: "grid",
-                gap: 14,
+                gap: 16,
               }}
             >
-              <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>Request Booking</h2>
+              <h2 style={{ margin: 0, fontSize: 20 }}>Book This Service</h2>
 
-              {bookingError && (
-                <div
-                  style={{
-                    background: "#fef2f2",
-                    border: "1px solid #fecaca",
-                    color: "#991b1b",
-                    padding: 12,
-                    borderRadius: 12,
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  {bookingError}
-                </div>
+              {authChecked && !currentUser && (
+                <p style={{ margin: 0, fontSize: 14, color: "#475569" }}>
+                  Please sign in to submit a booking and pay via Stripe.
+                </p>
               )}
 
-              {bookingFeedback && (
-                <div
-                  style={{
-                    background: "#ecfdf5",
-                    border: "1px solid #a7f3d0",
-                    color: "#065f46",
-                    padding: 12,
-                    borderRadius: 12,
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  {bookingFeedback}
+              <form onSubmit={handleBookingSubmit} style={{ display: "grid", gap: 12 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                    Event Date
+                  </label>
+                  <input
+                    type="date"
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
                 </div>
-              )}
 
-              {!authChecked ? (
-                <p style={{ margin: 0, fontSize: 13, color: "#6b7280" }}>Checking account...</p>
-              ) : !currentUser ? (
-                <div style={{ display: "grid", gap: 10 }}>
-                  <p style={{ margin: 0, fontSize: 13, color: "#4b5563" }}>
-                    Please sign in with a customer account to submit a booking request.
+                <div>
+                  <label style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                    Event Location
+                  </label>
+                  <input
+                    type="text"
+                    value={eventLocation}
+                    onChange={(e) => setEventLocation(e.target.value)}
+                    placeholder="Venue or address"
+                    required
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: 14, marginBottom: 4 }}>
+                    Notes / Message
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={message}
+                    onChange={(e) => setMessage(e.target.value)}
+                    placeholder="Any special requests..."
+                    style={{
+                      width: "100%",
+                      padding: "10px 12px",
+                      borderRadius: 8,
+                      border: "1px solid #cbd5e1",
+                    }}
+                  />
+                </div>
+
+                {bookingError && (
+                  <p style={{ margin: 0, color: "#dc2626", fontSize: 14 }}>
+                    {bookingError}
                   </p>
-                  <Link
-                    href={`/sign-in?next=${encodeURIComponent(`/services/${serviceId}`)}`}
-                    style={{
-                      display: "inline-block",
-                      padding: "10px 16px",
-                      borderRadius: 10,
-                      background: "#0f3d6e",
-                      color: "#fff",
-                      textDecoration: "none",
-                      fontWeight: 700,
-                      fontSize: 13,
-                      width: "fit-content",
+                )}
+
+                {bookingFeedback && (
+                  <p style={{ margin: 0, color: "#15803d", fontSize: 14 }}>
+                    {bookingFeedback}
+                  </p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  style={{
+                    padding: "11px 16px",
+                    borderRadius: 8,
+                    border: "none",
+                    background: "#0f3d6e",
+                    color: "#fff",
+                    fontWeight: 600,
+                    cursor: submitting ? "not-allowed" : "pointer",
+                    opacity: submitting ? 0.6 : 1,
+                  }}
+                >
+                  {submitting ? "Submitting Booking..." : "Create Booking"}
+                </button>
+              </form>
+
+              {createdBooking && (
+                <div style={{ marginTop: 8 }}>
+                  <LocalPaymentForm
+                    booking={{
+                      _id: createdBooking._id || createdBooking.id,
+                      amount:
+                        createdBooking.amount ||
+                        service.price ||
+                        service.basePrice ||
+                        0,
                     }}
-                  >
-                    Sign In to Book
-                  </Link>
+                    token={authToken}
+                  />
                 </div>
-              ) : userRole === "admin" ? (
-                <p style={{ margin: 0, fontSize: 13, color: "#991b1b", fontWeight: 600 }}>
-                  Admins cannot submit customer booking requests.
-                </p>
-              ) : userRole === "vendor" || isOwnService ? (
-                <p style={{ margin: 0, fontSize: 13, color: "#991b1b", fontWeight: 600 }}>
-                  Vendors cannot book their own services.
-                </p>
-              ) : !isApprovedAndActive ? (
-                <p style={{ margin: 0, fontSize: 13, color: "#b45309", fontWeight: 600 }}>
-                  Only approved and active services are available for booking.
-                </p>
-              ) : (
-                <form onSubmit={handleBookingSubmit} style={{ display: "grid", gap: 12 }}>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Event Date</label>
-                    <input
-                      type="date"
-                      value={eventDate}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: 10,
-                        borderRadius: 10,
-                        border: "1px solid #d1d5db",
-                        marginTop: 6,
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Event Location</label>
-                    <input
-                      type="text"
-                      placeholder="District / Venue Address"
-                      value={eventLocation}
-                      onChange={(e) => setEventLocation(e.target.value)}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: 10,
-                        borderRadius: 10,
-                        border: "1px solid #d1d5db",
-                        marginTop: 6,
-                      }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: 12, fontWeight: 700 }}>Additional Message</label>
-                    <textarea
-                      rows={3}
-                      placeholder="Any special requirements or notes..."
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      style={{
-                        width: "100%",
-                        boxSizing: "border-box",
-                        padding: 10,
-                        borderRadius: 10,
-                        border: "1px solid #d1d5db",
-                        marginTop: 6,
-                      }}
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={submitting}
-                    style={{
-                      padding: "11px 18px",
-                      borderRadius: 10,
-                      border: "none",
-                      background: "#0f3d6e",
-                      color: "#fff",
-                      fontWeight: 700,
-                      fontSize: 13,
-                      cursor: "pointer",
-                      width: "fit-content",
-                    }}
-                  >
-                    {submitting ? "Submitting..." : "Submit Booking Request"}
-                  </button>
-                </form>
               )}
             </section>
           </div>
