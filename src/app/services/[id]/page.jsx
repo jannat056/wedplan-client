@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -10,7 +10,7 @@ import LocalPaymentForm from "@/components/LocalPaymentModalOrForm";
 const FALLBACK_IMAGE =
   "https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=900&q=80";
 
-export default function ServiceDetailsPage() {
+function ServiceDetailsContent() {
   const params = useParams();
   const router = useRouter();
   const serviceId = params?.id ? String(params.id) : "";
@@ -449,5 +449,31 @@ export default function ServiceDetailsPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function ServiceDetailsPage() {
+  return (
+    <Suspense
+      fallback={
+        <main
+          style={{
+            minHeight: "100vh",
+            background: "#f8fafc",
+            padding: "32px 20px 72px",
+            fontFamily: "'Segoe UI', system-ui, sans-serif",
+            color: "#1f2937",
+          }}
+        >
+          <div style={{ maxWidth: 1060, margin: "0 auto" }}>
+            <div style={{ background: "#fff", padding: 24, borderRadius: 12 }}>
+              Loading service details...
+            </div>
+          </div>
+        </main>
+      }
+    >
+      <ServiceDetailsContent />
+    </Suspense>
   );
 }
