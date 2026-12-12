@@ -1,7 +1,8 @@
-"use client";
+﻿"use client";
 
 import React, { useEffect, useState } from "react";
 import DashboardShell from "@/components/DashboardShell";
+import { apiRequest } from "@/lib/api";
 
 async function uploadAdminAvatarToImgBB(file) {
   const apiKey = process.env.NEXT_PUBLIC_IMGBB_API_KEY;
@@ -25,6 +26,7 @@ async function uploadAdminAvatarToImgBB(file) {
 export default function AdminDashboardPage() {
   const [tab, setTab] = useState("overview");
   const [currentUserId, setCurrentUserId] = useState("");
+  const [authToken, setAuthToken] = useState("");
   const [users, setUsers] = useState([]);
   const [services, setServices] = useState([]);
   const [bookingsCount, setBookingsCount] = useState(0);
@@ -69,10 +71,37 @@ export default function AdminDashboardPage() {
         }
       }
 
+      let syncedToken =
+        typeof window !== "undefined"
+          ? localStorage.getItem("wedplan_token") || ""
+          : "";
+
       if (active && sessionUser) {
         const uid =
           sessionUser.id || sessionUser.email || sessionUser.phoneNumber || "";
         setCurrentUserId(uid);
+
+        try {
+          const syncRes = await apiRequest("/api/auth/sync", {
+            method: "POST",
+            body: {
+              name: sessionUser.name || sessionUser.email || "Admin",
+              email: sessionUser.email || "",
+              phoneNumber: sessionUser.phoneNumber || sessionUser.phone || "",
+              role: sessionUser.role || "Admin",
+            },
+          });
+          if (syncRes?.token) {
+            syncedToken = syncRes.token;
+            if (typeof window !== "undefined") {
+              localStorage.setItem("wedplan_token", syncedToken);
+            }
+          }
+        } catch {
+          // Keep existing token if sync fails
+        }
+
+        setAuthToken(syncedToken);
 
         let resolvedName = sessionUser.name || "Admin User";
         let resolvedAvatar = sessionUser.image || "";
@@ -94,65 +123,55 @@ export default function AdminDashboardPage() {
       }
 
       try {
-        const uRes = await fetch("/api/users", { cache: "no-store" });
-        if (uRes.ok) {
-          const uData = await uRes.json();
-          const list = Array.isArray(uData) ? uData : uData?.users;
-          if (active && Array.isArray(list)) {
-            setUsers(
-              list.map((u, idx) => ({
-                ...u,
-                id: u.id || u._id || `U-${idx + 1}`,
-                role: u.role || "Customer",
-                isBlocked: Boolean(u.isBlocked),
-              }))
-            );
-          }
+        const uData = await apiRequest("/api/users", { token: syncedToken });
+        const list = Array.isArray(uData) ? uData : uData?.users;
+        if (active && Array.isArray(list)) {
+          setUsers(
+            list.map((u, idx) => ({
+              ...u,
+              id: u.id || u._id || `U-${idx + 1}`,
+              role: u.role || "Customer",
+              isBlocked: Boolean(u.isBlocked),
+            }))
+          );
         }
       } catch {
         // Keep empty list if endpoint fails
       }
 
       try {
-        const srvRes = await fetch("/api/services", { cache: "no-store" });
-        if (srvRes.ok) {
-          const srvData = await srvRes.json();
-          const list = Array.isArray(srvData) ? srvData : srvData?.services;
-          if (active && Array.isArray(list)) {
-            setServices(
-              list.map((item, idx) => ({
-                id: item._id || item.id || `SV-${idx + 1}`,
-                serviceName: item.serviceName || item.name || "Service",
-                vendor: item.vendorName || item.vendor || "WedPlan Vendor",
-                category: item.category || "Wedding Venues",
-                status: item.status || "Pending",
-              }))
-            );
-          }
+        const srvData = await apiRequest("/api/services", { token: syncedToken });
+        const list = Array.isArray(srvData) ? srvData : srvData?.services;
+        if (active && Array.isArray(list)) {
+          setServices(
+            list.map((item, idx) => ({
+              id: item._id || item.id || `SV-${idx + 1}`,
+              serviceName: item.serviceName || item.name || "Service",
+              vendor: item.vendorName || item.vendor || "WedPlan Vendor",
+              category: item.category || "Wedding Venues",
+              status: item.status || "Pending",
+            }))
+          );
         }
       } catch {
         // Keep empty list if endpoint fails
       }
 
       try {
-        const bRes = await fetch("/api/bookings", { cache: "no-store" });
-        if (bRes.ok) {
-          const bData = await bRes.json();
-          const list = Array.isArray(bData) ? bData : bData?.bookings || [];
-          if (active) setBookingsCount(list.length);
-        }
+        const bData = await apiRequest("/api/bookings", { token: syncedToken });
+        const list = Array.isArray(bData) ? bData : bData?.bookings || [];
+        if (active) setBookingsCount(list.length);
       } catch {
         // Keep 0 if endpoint fails
       }
 
       try {
-        const tRes = await fetch("/api/transactions", { cache: "no-store" });
-        if (tRes.ok) {
-          const tData = await tRes.json();
-          const list = Array.isArray(tData) ? tData : tData?.transactions;
-          if (active && Array.isArray(list)) {
-            setTransactions(list);
-          }
+        const tData = await apiRequest("/api/transactions", {
+          token: syncedToken,
+        });
+        const list = Array.isArray(tData) ? tData : tData?.transactions;
+        if (active && Array.isArray(list)) {
+          setTransactions(list);
         }
       } catch {
         // Keep empty list if endpoint fails
@@ -164,6 +183,12 @@ export default function AdminDashboardPage() {
       active = false;
     };
   }, []);
+
+  const getToken = () =>
+    authToken ||
+    (typeof window !== "undefined"
+      ? localStorage.getItem("wedplan_token") || ""
+      : "");
 
   const filteredUsers = users.filter((u) => {
     const q = userSearch.trim().toLowerCase();
@@ -178,10 +203,10 @@ export default function AdminDashboardPage() {
 
   const handleRoleChange = async (userId, nextRole) => {
     try {
-      await fetch(`/api/users/${userId}`, {
+      await apiRequest(`/api/users/${encodeURIComponent(userId)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ role: nextRole }),
+        token: getToken(),
+        body: { role: nextRole },
       });
     } catch {
       // Keep local update synced
@@ -199,10 +224,10 @@ export default function AdminDashboardPage() {
     const nextBlocked = !target.isBlocked;
 
     try {
-      await fetch(`/api/users/${id}`, {
+      await apiRequest(`/api/users/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isBlocked: nextBlocked }),
+        token: getToken(),
+        body: { isBlocked: nextBlocked },
       });
     } catch {
       // Keep local update synced
@@ -224,7 +249,10 @@ export default function AdminDashboardPage() {
     }
 
     try {
-      await fetch(`/api/users/${userObj.id}`, { method: "DELETE" });
+      await apiRequest(`/api/users/${encodeURIComponent(userObj.id)}`, {
+        method: "DELETE",
+        token: getToken(),
+      });
     } catch {
       // Keep local update synced
     }
@@ -235,10 +263,10 @@ export default function AdminDashboardPage() {
 
   const updateServiceStatus = async (id, status) => {
     try {
-      await fetch(`/api/services/${id}`, {
+      await apiRequest(`/api/services/${encodeURIComponent(id)}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
+        token: getToken(),
+        body: { status },
       });
     } catch {
       // Keep local update synced
@@ -252,7 +280,10 @@ export default function AdminDashboardPage() {
 
   const handleDeleteService = async (id) => {
     try {
-      await fetch(`/api/services/${id}`, { method: "DELETE" });
+      await apiRequest(`/api/services/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+        token: getToken(),
+      });
     } catch {
       // Keep local update synced
     }
