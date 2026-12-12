@@ -18,12 +18,12 @@ const SERVICE_CATEGORIES = [
   },
   {
     name: "Decoration & Florist",
-    icon: "🍽️",
+    icon: "🌸",
     desc: "Stage styling, floral arches, lighting & mandap decor.",
   },
   {
     name: "Catering Services",
-    icon: "ðŸ½ï¸",
+    icon: "🍽️",
     desc: "Traditional feasts, live stations & custom wedding menus.",
   },
   {
