@@ -40,22 +40,22 @@ const SERVICE_CATEGORIES = [
 
 const HERO_SHORTCUTS = [
   {
-    title: "Browse Services â†’",
+    title: "Browse Services →",
     desc: "Explore verified wedding services with search & filters.",
     href: "/services",
   },
   {
-    title: "Venues (64 Districts) â†’",
+    title: "Venues (64 Districts) →",
     desc: "Discover top reception venues including Momo Inn & Naz Garden.",
     href: "/venues",
   },
   {
-    title: "Planning Tools â†’",
+    title: "Planning Tools →",
     desc: "Manage wedding checklist, guest count & budget smoothly.",
     href: "/planning-tools",
   },
   {
-    title: "Bookings & Payments â†’",
+    title: "Bookings & Payments →",
     desc: "Track booking requests and pay securely.",
     href: "/bookings",
   },
@@ -366,7 +366,7 @@ export default function WedPlanHomePage() {
                 fontWeight: 700,
               }}
             >
-              Browse All Services â†’
+              Browse All Services →
             </Link>
           </div>
 
