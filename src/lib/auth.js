@@ -20,14 +20,28 @@ const resend = process.env.RESEND_API_KEY
   ? new Resend(process.env.RESEND_API_KEY)
   : null;
 
+const appBaseURL =
+  process.env.BETTER_AUTH_URL ||
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : "http://localhost:3000");
+
+const trustedOrigins = Array.from(
+  new Set(
+    [
+      "https://wed-plan-roan.vercel.app",
+      "http://localhost:3000",
+      appBaseURL,
+      process.env.NEXT_PUBLIC_APP_URL,
+      process.env.BETTER_AUTH_URL,
+    ].filter(Boolean)
+  )
+);
+
 export const auth = betterAuth({
   database: mongodbAdapter(db),
   secret: process.env.BETTER_AUTH_SECRET,
-  baseURL: process.env.BETTER_AUTH_URL || "http://localhost:3000",
-  trustedOrigins: [
-    "https://wed-plan-roan.vercel.app",
-    "http://localhost:3000",
-  ],
+  baseURL: appBaseURL,
+  trustedOrigins,
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 6,
