@@ -2,6 +2,8 @@
 import crypto from "crypto";
 import { MongoClient } from "mongodb";
 
+export const dynamic = "force-dynamic";
+
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;
 
