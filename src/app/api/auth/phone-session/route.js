@@ -1,8 +1,6 @@
-﻿import { NextResponse } from "next/server";
+﻿import { NextResponse, connection } from "next/server";
 import crypto from "crypto";
 import { MongoClient } from "mongodb";
-
-export const dynamic = "force-dynamic";
 
 const uri = process.env.MONGODB_URI;
 const globalForMongo = globalThis;
@@ -43,6 +41,7 @@ function verifySessionToken(token) {
 }
 
 export async function GET(req) {
+  await connection();
   try {
     const token = req.cookies.get("wedplan_phone_session")?.value;
     const payload = verifySessionToken(token);

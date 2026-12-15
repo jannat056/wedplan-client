@@ -1,4 +1,4 @@
-﻿import { NextResponse } from "next/server";
+﻿import { NextResponse, connection } from "next/server";
 import crypto from "crypto";
 import { MongoClient, ObjectId } from "mongodb";
 import { auth } from "@/lib/auth";
@@ -60,7 +60,8 @@ async function resolveAuthenticatedUserId(req) {
   return payload?.userId || null;
 }
 
-export async function PATCH(req) {
+  export async function PATCH(req) {
+  await connection();
   try {
     const userId = await resolveAuthenticatedUserId(req);
     if (!userId) {
